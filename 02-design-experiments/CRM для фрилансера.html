@@ -1,0 +1,736 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Заказы · CRM для фрилансера</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #110f16;
+  --rail: #18161e;
+  --surface: #252131;
+  --raised: #302939;
+  --line: #51465f;
+  --text: #f5f2fb;
+  --muted: #bdb5ce;
+  --lilac: #cabaff;
+  --lilac-light: #eee8ff;
+  --apricot: #ffba97;
+  --mint: #8fe1b3;
+  --sky: #95b0ff;
+  --warn-bg: #462e2b;
+  --paid-bg: #233c34;
+  --gutter: clamp(17px, 3.8vw, 56px);
+  --nav-height: 64px;
+  --actions-height: 63px;
+  --corner: 19px;
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; min-width: 280px; }
+[hidden] { display: none !important; }
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--lilac); outline-offset: 3px; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: clamp(2.4rem, 5vw, 4.1rem); line-height: 1.04; letter-spacing: -.067em; font-weight: 720; }
+h2 { font-size: clamp(1.13rem, 2.05vw, 1.47rem); letter-spacing: -.031em; line-height: 1.23; }
+h3 { font-size: 1rem; line-height: 1.35; }
+p { line-height: 1.48; }
+small { font-size: .8125rem; }
+.money, .number { font-variant-numeric: tabular-nums; }
+
+.app { min-height: 100vh; display: grid; grid-template-columns: 102px minmax(0, 1fr); grid-template-areas: "rail bar" "rail main"; grid-template-rows: auto 1fr; }
+.desktop-rail { grid-area: rail; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 21px 8px; background: var(--rail); border-right: 1px solid #282431; }
+.topbar { grid-area: bar; }
+.topbar-inner, .content { max-width: 1390px; margin-inline: auto; }
+.topbar-inner { min-height: 82px; padding: 11px var(--gutter); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.brand strong { display: block; font-size: 1.22rem; letter-spacing: -.045em; }
+.brand small { display: block; color: var(--muted); margin-top: 2px; }
+.brand-mark { width: 41px; height: 41px; position: relative; flex: 0 0 41px; border-radius: 14px; background: linear-gradient(145deg, #f3edff, #bba8ff); }
+.brand-mark::before, .brand-mark::after { content: ""; position: absolute; transform: rotate(-13deg); border: 2px solid #3b2b61; border-radius: 3px; }
+.brand-mark::before { width: 16px; height: 19px; top: 10px; left: 10px; }
+.brand-mark::after { width: 15px; height: 19px; top: 13px; left: 16px; border-left-color: transparent; background: #d3c4ff55; }
+.desktop-rail .brand-mark { width: 48px; height: 48px; flex-basis: 48px; }
+.desktop-rail .brand-mark::before { top: 13px; left: 13px; }
+.desktop-rail .brand-mark::after { top: 16px; left: 19px; }
+.topbar .brand-mark { display: none; }
+.desktop-nav { width: 100%; margin-top: 31px; display: grid; gap: 7px; }
+.nav button { appearance: none; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 4px; min-height: 58px; border: 1px solid #554965; border-radius: 14px; color: var(--text); background: #231e2e; font-size: .8125rem; font-weight: 620; }
+.nav button:hover { color: var(--text); background: var(--raised); }
+.nav button[aria-current="page"] { color: #281941; background: var(--lilac-light); border-color: #f7f2ff; }
+.mobile-nav, .mini-actions { display: none; }
+.profile { display: flex; align-items: center; gap: 10px; }
+.profile label { color: var(--muted); font-size: .875rem; white-space: nowrap; }
+.profile select { color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; min-height: 42px; padding: 6px 12px; cursor: pointer; }
+
+.main { grid-area: main; min-width: 0; }
+.content { padding: 8px var(--gutter) 40px; }
+.view-head { min-height: 121px; display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 18px; padding: 18px 22px; background: linear-gradient(110deg,#241e33,#302744); border: 1px solid #594d6e; border-radius: var(--corner); }
+.view-head > div { min-width: 0; }
+.context { color: var(--lilac); font-size: .875rem; font-weight: 650; margin-bottom: 7px; }
+.subline { color: var(--muted); margin-top: 8px; }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 10px 16px; border: 1px solid transparent; border-radius: 999px; font-size: .9375rem; font-weight: 680; text-align: center; line-height: 1.15; white-space: nowrap; }
+.button-primary { color: #23183f; background: var(--lilac-light); }
+.button-primary:hover { background: #d6c6ff; }
+.button-secondary { color: var(--text); background: var(--raised); border-color: #51475d; }
+.button-secondary:hover { background: #383041; }
+#overdue .button-secondary { color: #122a21; background: var(--mint); border-color: transparent; }
+#overdue .button-secondary:hover { background: #acf1ca; }
+.button-link { color: var(--lilac); min-height: 34px; padding: 3px 0; text-align: left; background: transparent; white-space: normal; }
+.button-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.plus { font-size: 1.26em; font-weight: 500; line-height: .8; }
+.icon { display: inline-block; flex: 0 0 auto; position: relative; width: 20px; height: 20px; }
+.icon::before, .icon::after { content: ""; position: absolute; }
+.icon-calendar::before { inset: 4px 2px 2px; border: 1.75px solid currentColor; border-radius: 4px; }
+.icon-calendar::after { left: 4px; right: 4px; top: 8px; border-top: 1.75px solid currentColor; }
+.icon-person::before { width: 8px; height: 8px; top: 1px; left: 6px; border: 1.75px solid currentColor; border-radius: 50%; }
+.icon-person::after { left: 2px; right: 2px; bottom: 2px; height: 8px; border: 1.75px solid currentColor; border-radius: 6px 6px 2px 2px; }
+.icon-chart::before { bottom: 3px; left: 3px; width: 3px; height: 6px; background: currentColor; border-radius: 1px; box-shadow: 5px -3px currentColor,10px -6px currentColor; }
+.icon-chart::after { bottom: 3px; left: 8px; width: 3px; height: 3px; background: currentColor; box-shadow: 5px 0 currentColor,5px -3px currentColor; }
+.icon-clock::before { inset: 2px; border: 1.75px solid currentColor; border-radius: 50%; }
+.icon-clock::after { top: 5px; left: 9px; width: 4px; height: 6px; border: solid currentColor; border-width: 0 0 1.75px 1.75px; }
+.icon-check::before { width: 11px; height: 6px; left: 4px; top: 6px; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(-45deg); }
+
+.summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin: 0 0 16px; }
+.summary-card { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; align-items: start; gap: 9px; min-height: 123px; padding: 17px 19px; border: 1px solid var(--line); background: var(--surface); border-radius: var(--corner); }
+.summary-card:nth-child(1) { color: #201733; background: var(--lilac-light); border-color: transparent; }
+.summary-card:nth-child(2) { border-top-color: #a296e9; }
+.summary-card.is-late { border-top-color: var(--apricot); }
+.summary-card.is-late .money { color: var(--apricot); }
+.summary-card dt { font-weight: 580; font-size: .92rem; color: var(--muted); overflow-wrap: anywhere; }
+.summary-card:first-child dt { color: #42375a; }
+.summary-card dd { margin: 0; font-size: clamp(1.6rem, 3.8vw, 2.85rem); line-height: 1.08; letter-spacing: -.061em; font-weight: 690; overflow-wrap: anywhere; }
+
+.columns { display: grid; grid-template-columns: minmax(0,1.18fr) minmax(0,1fr); gap: 14px; align-items: stretch; }
+.panel { min-width: 0; border-radius: var(--corner); border: 1px solid var(--line); background: var(--surface); }
+.panel-head { display: flex; align-items: center; gap: 12px; padding: 15px 19px; border-bottom: 1px solid var(--line); }
+.panel-head > div:last-child { flex: 1; min-width: 0; }
+.panel-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 38px; border-radius: 13px; background: #352a50; color: var(--lilac); }
+.panel-icon.late { color: var(--apricot); background: var(--warn-bg); }
+.panel-head p, .order-title p, .order-detail { color: var(--muted); font-size: .875rem; }
+.panel-head p, .order-title p { margin-top: 4px; }
+.order-stack { margin: 0; padding: 0; list-style: none; }
+.order-row { padding: 16px 19px; }
+.order-row + .order-row { border-top: 1px solid var(--line); }
+.order-top { display: flex; align-items: start; justify-content: space-between; gap: 10px; }
+.order-title { min-width: 0; overflow-wrap: anywhere; }
+.order-top .money { white-space: nowrap; font-size: .94rem; font-weight: 700; }
+.order-detail { margin-top: 10px; }
+.order-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.tag { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; width: fit-content; padding: 5px 9px; border-radius: 999px; font-size: .8125rem; line-height: 1.25; font-weight: 610; color: var(--lilac-light); background: #352a50; }
+.tag.late { color: var(--apricot); background: var(--warn-bg); }
+.tag.paid { color: var(--mint); background: var(--paid-bg); }
+.tag.neutral { background: var(--raised); color: var(--muted); }
+.empty { padding: 18px 19px; color: var(--muted); font-size: .9375rem; }
+
+.client-profile { display: flex; align-items: center; padding: 20px; gap: 13px; }
+.avatar { display: grid; place-items: center; width: 51px; height: 51px; flex: 0 0 51px; border-radius: 16px; color: #2a1b47; background: var(--lilac-light); font-weight: 760; }
+.client-profile p { margin-top: 4px; color: var(--muted); font-size: .875rem; }
+.client-profile .tag { margin-left: auto; }
+.client-orders { margin-top: 13px; }
+.client-meta { display: flex; flex-wrap: wrap; gap: 5px 18px; margin: 10px 0 0; color: var(--muted); font-size: .875rem; }
+.client-meta div { display: flex; gap: 5px; }
+.client-meta dd { margin: 0; color: var(--text); }
+.order-note { margin-top: 13px; padding: 10px 12px; border-radius: 10px; border-left: 2px solid var(--lilac); background: var(--raised); font-size: .875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.metric-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin-bottom: 14px; }
+.metric { min-height: 106px; padding: 15px 18px; border-top-width: 3px; }
+.metric:first-child { border-top-color: var(--lilac); }
+.metric:nth-child(2) { border-top-color: var(--mint); }
+.metric:nth-child(3) { border-top-color: var(--apricot); }
+.metric .number { margin: 7px 0; font-size: 2.75rem; line-height: 1.02; letter-spacing: -.061em; font-weight: 700; }
+.metric-details { display: grid; grid-template-columns: minmax(0,.82fr) minmax(0,1.18fr); gap: 13px; align-items: start; }
+.payment-panel { background: linear-gradient(106deg,#302649,#2c2540); border-color: #605278; }
+.payment-panel .panel-head { border-color: #605278; }
+.payment-overview { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; padding: 19px; }
+.payment-ring { position: relative; display: grid; place-items: center; width: 119px; height: 119px; flex: 0 0 119px; border-radius: 50%; background: conic-gradient(var(--mint) 0 var(--paid-stop), var(--apricot) var(--paid-stop) var(--late-stop), var(--sky) var(--late-stop) 100%); }
+.payment-ring.is-empty { background: var(--line); }
+.payment-panel .payment-ring::before { background: #30294a; }
+.payment-ring::before { position: absolute; inset: 13px; content: ""; border-radius: 50%; background: var(--surface); }
+.payment-ring > span { position: relative; font-size: 1.7rem; font-weight: 720; }
+.payment-legend { flex: 1; display: grid; gap: 9px; min-width: 140px; list-style: none; margin: 0; padding: 0; }
+.payment-legend li { display: flex; gap: 8px; align-items: center; font-size: .875rem; }
+.payment-legend strong { margin-left: auto; }
+.swatch { width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; }
+.swatch.paid { background: var(--mint); }
+.swatch.late { background: var(--apricot); }
+.swatch.waiting { background: var(--sky); }
+.events { list-style: none; padding: 0; margin: 0; }
+.event { display: flex; justify-content: space-between; align-items: start; gap: 12px; font-size: .875rem; padding: 12px 19px; }
+.event + .event { border-top: 1px solid var(--line); }
+.event p, .event time { color: var(--muted); }
+.event p { margin-top: 3px; overflow-wrap: anywhere; }
+.event time { flex: 0 0 auto; }
+
+dialog { width: min(515px, calc(100% - 25px)); max-height: calc(100vh - 26px); max-height: calc(100dvh - 26px); padding: 0; border: 1px solid #51475e; border-radius: var(--corner); background: var(--surface); color: var(--text); box-shadow: 0 17px 74px #060509b5; }
+dialog::backdrop { background: #080710b8; }
+.dialog-inner { padding: 22px; }
+.dialog-head { margin-bottom: 16px; }
+.dialog-head h2 { font-size: 1.54rem; }
+.dialog-head p { margin-top: 5px; color: var(--muted); font-size: .9rem; }
+.form { display: grid; gap: 12px; }
+.field { display: grid; gap: 5px; min-width: 0; }
+.field label { font-size: .875rem; font-weight: 620; }
+.field input, .field textarea { appearance: none; width: 100%; min-width: 0; min-height: 43px; padding: 9px 10px; border: 1px solid #51475e; border-radius: 10px; background: var(--bg); color: var(--text); font-size: 1rem; }
+.field input::placeholder, .field textarea::placeholder { color: #9c93ac; }
+.field textarea { min-height: 68px; resize: vertical; }
+.field input[aria-invalid="true"] { border-color: var(--apricot); }
+.field-error, .error { color: #ffccb2; font-size: .84rem; }
+.error { border-radius: 9px; background: var(--warn-bg); padding: 10px; }
+.date-fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+.dialog-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; margin-top: 6px; }
+.toast { z-index: 4; position: fixed; right: 19px; bottom: 18px; max-width: min(380px,calc(100% - 30px)); padding: 12px 14px; border-radius: 12px; background: var(--lilac-light); color: #25173f; font-size: .9375rem; font-weight: 620; box-shadow: 0 8px 40px #09060d80; }
+
+@media (max-width: 900px) {
+  .profile label { display: none; }
+  .columns { gap: 10px; }
+}
+@media (max-width: 770px) {
+  :root { --gutter: 15px; --corner: 15px; }
+  .app { display: block; }
+  .desktop-rail { display: none; }
+  .topbar-inner { min-height: 61px; border-bottom: 1px solid #282431; }
+  .topbar .brand-mark { display: block; width: 36px; height: 36px; flex-basis: 36px; border-radius: 11px; }
+  .topbar .brand-mark::before { top: 8px; left: 8px; }
+  .topbar .brand-mark::after { top: 11px; left: 14px; }
+  .brand strong { font-size: 1.13rem; }
+  .brand small { display: none; }
+  .profile select { font-size: .875rem; min-height: 39px; }
+  .content { padding-top: 15px; padding-bottom: calc(var(--nav-height) + var(--actions-height) + 13px + env(safe-area-inset-bottom)); }
+  .view-head { min-height: auto; margin-bottom: 11px; padding: 11px 12px; }
+  .view-head h1 { font-size: clamp(2rem,7.8vw,2.85rem); }
+  .context { margin-bottom: 4px; }
+  .subline { font-size: .875rem; margin-top: 5px; }
+  .view-head .button-primary { display: none; }
+  .summary { gap: 7px; margin-bottom: 10px; }
+  .summary-card { min-height: 78px; padding: 8px; gap: 5px; }
+  .summary-card dt { font-size: .8125rem; }
+  .summary-card dd { font-size: 1.45rem; }
+  .summary .money { font-size: 1.12rem; }
+  .columns, .metric-details { grid-template-columns: 1fr; gap: 10px; }
+  .order-row, .panel-head, .event { padding-inline: 13px; }
+  .panel-head { gap: 9px; }
+  .panel-icon { width: 33px; height: 33px; flex-basis: 33px; border-radius: 11px; }
+  .order-top .money { white-space: normal; min-width: 65px; text-align: right; }
+  .mobile-nav { z-index: 3; position: fixed; inset: auto 0 0; height: calc(var(--nav-height) + env(safe-area-inset-bottom)); padding: 5px 10px calc(5px + env(safe-area-inset-bottom)); background: var(--rail); display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; border-top: 1px solid var(--line); }
+  .mobile-nav button { min-height: 0; border-radius: 12px; }
+  .mini-actions { z-index: 3; position: fixed; inset: auto 0 calc(var(--nav-height) + env(safe-area-inset-bottom)); min-height: var(--actions-height); padding: 7px var(--gutter); display: flex; background: var(--rail); border-top: 1px solid var(--line); }
+  .mini-actions .button { width: 100%; }
+  .app:has(#view-metrics:not([hidden])) .mini-actions { display: none; }
+  .app:has(#view-metrics:not([hidden])) .content { padding-bottom: calc(var(--nav-height) + 14px + env(safe-area-inset-bottom)); }
+  .toast { right: 12px; bottom: calc(var(--nav-height) + var(--actions-height) + 10px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 520px) {
+  .metric-grid { gap: 7px; }
+  .metric { display: flex; flex-direction: column; justify-content: space-between; padding: 8px; min-height: 88px; }
+  .metric h2 { font-size: .84rem; line-height: 1.27; overflow-wrap: anywhere; }
+  .metric .number { margin-top: 7px; font-size: 1.9rem; }
+  .dialog-inner { padding: 16px; }
+}
+@media (max-width: 350px) {
+  .date-fields { grid-template-columns: 1fr; }
+  .client-profile { padding: 13px; }
+  .summary-card { padding: 7px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="desktop-rail">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <nav class="nav desktop-nav" aria-label="Разделы">
+      <button type="button" data-view="today" aria-current="page"><span class="icon icon-calendar" aria-hidden="true"></span>Сегодня</button>
+      <button type="button" data-view="clients"><span class="icon icon-person" aria-hidden="true"></span>Клиенты</button>
+      <button type="button" data-view="metrics"><span class="icon icon-chart" aria-hidden="true"></span>Метрики</button>
+    </nav>
+  </aside>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div><strong>Заказы</strong><small>CRM фрилансера</small></div>
+      </div>
+      <div class="profile">
+        <select id="profile" aria-label="Профиль">
+          <option value="a">Профиль А</option>
+          <option value="b">Профиль Б</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <main class="main">
+    <div class="content">
+      <section id="view-today" aria-labelledby="today-title">
+        <header class="view-head">
+          <div>
+            <p class="context" id="today-date"></p>
+            <h1 id="today-title" tabindex="-1">Сегодня</h1>
+            <p class="subline">Сроки сдачи и ожидаемые оплаты</p>
+          </div>
+          <button type="button" class="button button-primary" data-action="new"><span class="plus" aria-hidden="true">+</span> Новый заказ</button>
+        </header>
+        <p class="error" id="storage-error" hidden></p>
+        <dl class="summary" id="summary"></dl>
+        <div class="columns">
+          <section class="panel" aria-labelledby="overdue-title">
+            <header class="panel-head">
+              <span class="panel-icon late"><span class="icon icon-clock" aria-hidden="true"></span></span>
+              <div><h2 id="overdue-title">Просроченные оплаты</h2></div>
+            </header>
+            <div id="overdue"></div>
+          </section>
+          <section class="panel" aria-labelledby="deliveries-title">
+            <header class="panel-head">
+              <span class="panel-icon"><span class="icon icon-calendar" aria-hidden="true"></span></span>
+              <div><h2 id="deliveries-title">Сдать сегодня</h2></div>
+            </header>
+            <div id="deliveries"></div>
+          </section>
+        </div>
+      </section>
+
+      <section id="view-clients" aria-labelledby="clients-title" hidden>
+        <header class="view-head">
+          <div><h1 id="clients-title" tabindex="-1">Клиенты</h1></div>
+          <button type="button" class="button button-primary" data-action="new"><span class="plus" aria-hidden="true">+</span> Новый заказ</button>
+        </header>
+        <div id="client-card"></div>
+      </section>
+
+      <section id="view-metrics" aria-labelledby="metrics-title" hidden>
+        <header class="view-head">
+          <div><h1 id="metrics-title" tabindex="-1">Метрики</h1></div>
+        </header>
+        <div class="metric-grid" id="metric-grid"></div>
+        <div class="metric-details">
+          <section class="panel payment-panel" aria-labelledby="payment-chart-title">
+            <header class="panel-head">
+              <span class="panel-icon"><span class="icon icon-clock" aria-hidden="true"></span></span>
+              <div><h2 id="payment-chart-title">Оплаты по заказам</h2></div>
+            </header>
+            <div class="payment-overview" id="payment-overview"></div>
+          </section>
+          <section class="panel events-panel" aria-labelledby="events-title">
+            <header class="panel-head">
+              <span class="panel-icon"><span class="icon icon-chart" aria-hidden="true"></span></span>
+              <div><h2 id="events-title">История действий</h2></div>
+            </header>
+            <div id="event-log"></div>
+          </section>
+        </div>
+      </section>
+    </div>
+  </main>
+
+
+  <div class="mini-actions">
+    <button type="button" class="button button-primary" data-action="new"><span class="plus" aria-hidden="true">+</span> Новый заказ</button>
+  </div>
+
+  <nav class="nav mobile-nav" aria-label="Разделы">
+    <button type="button" data-view="today" aria-current="page"><span class="icon icon-calendar" aria-hidden="true"></span>Сегодня</button>
+    <button type="button" data-view="clients"><span class="icon icon-person" aria-hidden="true"></span>Клиенты</button>
+    <button type="button" data-view="metrics"><span class="icon icon-chart" aria-hidden="true"></span>Метрики</button>
+  </nav>
+</div>
+
+<dialog id="new-dialog" aria-labelledby="new-title">
+  <div class="dialog-inner">
+    <header class="dialog-head"><h2 id="new-title">Новый заказ</h2><p id="new-client"></p></header>
+    <form class="form" id="order-form" novalidate>
+      <div class="field">
+        <label for="order-title">Название заказа</label>
+        <input id="order-title" name="title" type="text" required maxlength="100" placeholder="Например, редизайн лендинга" aria-describedby="title-error" autofocus>
+        <p class="field-error" id="title-error" hidden></p>
+      </div>
+      <div class="field">
+        <label for="order-amount">Сумма, ₽</label>
+        <input id="order-amount" name="amount" type="number" required inputmode="numeric" min="1" max="99999999" step="1" placeholder="25000" aria-describedby="amount-error">
+        <p class="field-error" id="amount-error" hidden></p>
+      </div>
+      <div class="date-fields">
+        <div class="field">
+          <label for="order-due">Срок сдачи</label>
+          <input id="order-due" name="due" type="date" required aria-describedby="due-error">
+          <p class="field-error" id="due-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="order-payment">Ожидаемая оплата</label>
+          <input id="order-payment" name="payment" type="date" required aria-describedby="payment-error">
+          <p class="field-error" id="payment-error" hidden></p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="order-note">Заметка</label>
+        <textarea id="order-note" name="note" maxlength="600" placeholder="Что договорились сделать"></textarea>
+      </div>
+      <p class="error" id="order-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="button button-secondary" data-action="close">Отмена</button>
+        <button type="submit" class="button button-primary">Сохранить заказ</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="pay-dialog" aria-labelledby="pay-title">
+  <form class="dialog-inner" id="pay-form">
+    <header class="dialog-head"><h2 id="pay-title">Отметить оплату?</h2><p id="pay-description"></p></header>
+    <p class="error" id="pay-save-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="button button-secondary" data-action="close">Отмена</button>
+      <button type="submit" class="button button-primary">Подтвердить</button>
+    </div>
+  </form>
+</dialog>
+
+<p class="toast" id="toast" role="status" aria-live="polite" hidden></p>
+
+<script>
+(() => {
+  "use strict";
+  const storageKey = "freelance-crm-mockup-v1";
+  const $ = (selector) => document.querySelector(selector);
+  const orderDialog = $("#new-dialog");
+  const paymentDialog = $("#pay-dialog");
+  const orderForm = $("#order-form");
+  const profilePicker = $("#profile");
+  const currency = new Intl.NumberFormat("ru-RU");
+  const dateFormatter = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short" });
+  const longDateFormatter = new Intl.DateTimeFormat("ru-RU", { weekday: "long", day: "numeric", month: "long" });
+  const timeFormatter = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  const eventLabels = { order_created: "Заказ создан", payment_marked: "Оплата отмечена" };
+  const views = ["today", "clients", "metrics"];
+  let activeView = "today";
+  let pendingPayment = null;
+  let toastTimer;
+
+  function dateKey(date = new Date()) {
+    return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+  }
+
+  function fromDateKey(value) {
+    const [year, month, day] = value.split("-").map(Number);
+    return new Date(year, month - 1, day);
+  }
+
+  function seedState() {
+    const now = new Date();
+    const previous = new Date(now);
+    previous.setDate(previous.getDate() - 1);
+    const next = new Date(now);
+    next.setDate(next.getDate() + 3);
+    const created = new Date(previous);
+    created.setHours(11, 0, 0, 0);
+    const orders = [
+      { id: "a-landing", title: "Редизайн лендинга", amount: 24000, due: dateKey(now), payment: dateKey(next), note: "Передать финальный макет и ссылку на Figma.", paidAt: null },
+      { id: "a-covers", title: "Серия обложек", amount: 8500, due: dateKey(previous), payment: dateKey(previous), note: "Пять обложек в двух размерах. Файлы переданы.", paidAt: null }
+    ];
+    return {
+      profile: "a",
+      accounts: {
+        a: {
+          client: { name: "Анна Леонова", initials: "АЛ" },
+          orders,
+          events: orders.map((order) => ({ type: "order_created", orderId: order.id, at: created.toISOString() }))
+        },
+        b: { client: { name: "Михаил Орлов", initials: "МО" }, orders: [], events: [] }
+      }
+    };
+  }
+
+  function readState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey));
+      if (saved?.accounts?.a?.orders && saved?.accounts?.b?.orders && ["a", "b"].includes(saved.profile)) return saved;
+    } catch {
+      // A fresh session works even when the browser blocks reading stored data.
+    }
+    return seedState();
+  }
+
+  let state = readState();
+  profilePicker.value = state.profile;
+
+  function writeState(next) {
+    localStorage.setItem(storageKey, JSON.stringify(next));
+    state = next;
+  }
+
+  function account() {
+    return state.accounts[state.profile];
+  }
+
+  function safe(value) {
+    return String(value).replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+  }
+
+  function money(value) {
+    return currency.format(value) + " ₽";
+  }
+
+  function dateLabel(value) {
+    return dateFormatter.format(fromDateKey(value));
+  }
+
+  function showNote(message) {
+    const toast = $("#toast");
+    toast.textContent = message;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 3500);
+  }
+
+  function showError(selector, message) {
+    const error = $(selector);
+    error.textContent = message;
+    error.hidden = !message;
+  }
+
+  function changeView(view, focusHeading = false) {
+    activeView = view;
+    views.forEach((key) => { $("#view-" + key).hidden = view !== key; });
+    document.querySelectorAll("[data-view]").forEach((button) => {
+      if (button.dataset.view === view) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+    render();
+    if (focusHeading) $("#view-" + view + " h1").focus();
+    window.scrollTo(0, 0);
+  }
+
+  function payButton(order) {
+    return '<button type="button" class="button button-secondary" data-action="pay" data-id="' + safe(order.id) + '">Оплата получена</button>';
+  }
+
+  function orderHeader(order, subtitle) {
+    return '<div class="order-top"><div class="order-title"><h3>' + safe(order.title) +
+      '</h3>' + (subtitle ? '<p>' + safe(subtitle) + '</p>' : "") +
+      '</div><span class="money">' + money(order.amount) + '</span></div>';
+  }
+
+  function orderList(orders, renderOrder, emptyText) {
+    if (!orders.length) return '<p class="empty">' + safe(emptyText) + '</p>';
+    return '<ul class="order-stack">' + orders.map(renderOrder).join("") + '</ul>';
+  }
+
+  function isOverdue(order, today) {
+    return !order.paidAt && order.payment < today;
+  }
+
+  function renderToday(orders, today, overdue) {
+    const client = account().client.name;
+    const deliveries = orders.filter((order) => order.due === today);
+    const total = overdue.reduce((sum, order) => sum + order.amount, 0);
+    $("#today-date").textContent = longDateFormatter.format(fromDateKey(today)).replace(/^./u, (char) => char.toUpperCase());
+    $("#summary").innerHTML =
+      '<div class="summary-card"><dt>Сдать сегодня</dt><dd class="number">' + deliveries.length + '</dd></div>' +
+      '<div class="summary-card"><dt>Просрочки</dt><dd class="number">' + overdue.length + '</dd></div>' +
+      '<div class="summary-card' + (total ? ' is-late' : '') + '"><dt>Сумма просрочки</dt><dd class="money">' + money(total) + '</dd></div>';
+    $("#deliveries").innerHTML = orderList(deliveries, (order) =>
+      '<li class="order-row">' + orderHeader(order, client) +
+      '<p class="order-detail">Ожидаемая оплата: ' + dateLabel(order.payment) + '</p>' +
+      '<div class="order-actions"><button type="button" class="button button-link" data-view="clients">Открыть карточку клиента</button></div></li>',
+      "На сегодня нет заказов со сроком сдачи."
+    );
+    $("#overdue").innerHTML = orderList(overdue, (order) =>
+      '<li class="order-row">' + orderHeader(order, client) +
+      '<div class="order-actions"><span class="tag late">Оплата ожидалась ' + dateLabel(order.payment) + '</span>' +
+      payButton(order) + '</div></li>',
+      "Просроченных оплат нет."
+    );
+  }
+
+  function renderClients(orders, today) {
+    const client = account().client;
+    const clientOrders = orderList([...orders].reverse(), (order) => {
+      const status = order.paidAt ? '<span class="tag paid"><span class="icon icon-check" aria-hidden="true"></span>Оплачено</span>'
+        : isOverdue(order, today) ? '<span class="tag late">Оплата просрочена</span>' : '<span class="tag">Ожидается оплата</span>';
+      const note = order.note ? '<p class="order-note">' + safe(order.note) + '</p>' : "";
+      return '<li class="order-row">' + orderHeader(order, "") +
+        '<dl class="client-meta"><div><dt>Срок сдачи:</dt><dd>' + dateLabel(order.due) + '</dd></div>' +
+        '<div><dt>Дата оплаты:</dt><dd>' + dateLabel(order.payment) + '</dd></div></dl>' + note +
+        '<div class="order-actions">' + status + (order.paidAt ? "" : payButton(order)) + '</div></li>';
+    }, "Заказов пока нет. Добавьте первый заказ в карточку клиента.");
+    $("#client-card").innerHTML =
+      '<section class="panel client-profile" aria-label="Карточка клиента"><span class="avatar" aria-hidden="true">' + safe(client.initials) +
+      '</span><div><h2>' + safe(client.name) + '</h2><p>Карточка клиента</p></div></section>' +
+      '<section class="panel client-orders" aria-labelledby="orders-title"><header class="panel-head"><h2 id="orders-title">Заказы</h2></header>' +
+      clientOrders + '</section>';
+  }
+
+  function renderMetrics(orders, overdue) {
+    const events = account().events;
+    const metrics = [
+      ["Создано заказов", events.filter((event) => event.type === "order_created").length],
+      ["Отмечено оплат", events.filter((event) => event.type === "payment_marked").length],
+      ["Просрочено оплат", overdue.length]
+    ];
+    $("#metric-grid").innerHTML = metrics.map(([label, value]) =>
+      '<article class="panel metric"><h2>' + label + '</h2><div class="number">' + value +
+      '</div></article>'
+    ).join("");
+    const paid = orders.filter((order) => Boolean(order.paidAt)).length;
+    const late = overdue.length;
+    const waiting = orders.length - paid - late;
+    const denominator = orders.length || 1;
+    const paidStop = 100 * paid / denominator;
+    const lateStop = 100 * (paid + late) / denominator;
+    $("#payment-overview").innerHTML =
+      '<div aria-hidden="true" class="payment-ring' + (orders.length ? '' : ' is-empty') +
+      '" style="--paid-stop:' + paidStop + '%;--late-stop:' + lateStop + '%"><span>' + orders.length + '</span></div>' +
+      '<ul class="payment-legend">' +
+      '<li><span class="swatch paid" aria-hidden="true"></span>Оплачено<strong>' + paid + '</strong></li>' +
+      '<li><span class="swatch late" aria-hidden="true"></span>Просрочено<strong>' + late + '</strong></li>' +
+      '<li><span class="swatch waiting" aria-hidden="true"></span>Ожидается<strong>' + waiting + '</strong></li></ul>';
+    const names = new Map(orders.map((order) => [order.id, order.title]));
+    $("#event-log").innerHTML = events.length
+      ? '<ul class="events">' + [...events].reverse().map((event) => {
+        const at = new Date(event.at);
+        return '<li class="event"><div><strong>' + eventLabels[event.type] + '</strong><p>' + safe(names.get(event.orderId) || "") +
+          '</p></div><time datetime="' + safe(event.at) + '">' + dateFormatter.format(at) + ', ' + timeFormatter.format(at) + '</time></li>';
+      }).join("") + '</ul>'
+      : '<p class="empty">Действий пока нет.</p>';
+  }
+
+  function render() {
+    const { orders } = account();
+    const today = dateKey();
+    const overdue = orders.filter((order) => isOverdue(order, today));
+    renderToday(orders, today, overdue);
+    renderClients(orders, today);
+    renderMetrics(orders, overdue);
+  }
+
+  function setFieldError(name, message) {
+    const field = orderForm.elements.namedItem(name);
+    if (message) field.setAttribute("aria-invalid", "true");
+    else field.removeAttribute("aria-invalid");
+    showError("#" + name + "-error", message);
+  }
+
+  function openNewOrder() {
+    orderForm.reset();
+    ["title", "amount", "due", "payment"].forEach((name) => setFieldError(name, ""));
+    showError("#order-error", "");
+    $("#new-client").textContent = account().client.name;
+    orderDialog.showModal();
+  }
+
+  function openPayment(id) {
+    const order = account().orders.find((item) => item.id === id);
+    if (!order || order.paidAt) return;
+    pendingPayment = { id, profile: state.profile };
+    showError("#pay-save-error", "");
+    $("#pay-description").textContent = order.title + " · " + money(order.amount);
+    paymentDialog.showModal();
+  }
+
+  function addEvent(currentAccount, type, orderId) {
+    currentAccount.events.push({ type, orderId, at: new Date().toISOString() });
+  }
+
+  function onOrderSubmit(event) {
+    event.preventDefault();
+    const input = new FormData(orderForm);
+    const title = input.get("title").trim();
+    const amount = Number(input.get("amount"));
+    const due = input.get("due");
+    const payment = input.get("payment");
+    const errors = {
+      title: title ? "" : "Введите название заказа.",
+      amount: Number.isInteger(amount) && amount >= 1 && amount <= 99999999 ? "" : "Укажите целую сумму от 1 до 99 999 999 ₽.",
+      due: due ? "" : "Выберите дату сдачи.",
+      payment: payment ? "" : "Выберите ожидаемую дату оплаты."
+    };
+    Object.entries(errors).forEach(([name, message]) => setFieldError(name, message));
+    const firstInvalid = Object.keys(errors).find((name) => errors[name]);
+    if (firstInvalid) {
+      orderForm.elements.namedItem(firstInvalid).focus();
+      return;
+    }
+    const id = globalThis.crypto?.randomUUID?.() || "order-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+    const next = structuredClone(state);
+    const currentAccount = next.accounts[next.profile];
+    currentAccount.orders.push({ id, title, amount, due, payment, note: input.get("note"), paidAt: null });
+    addEvent(currentAccount, "order_created", id);
+    try {
+      writeState(next);
+    } catch {
+      showError("#order-error", "Заказ не сохранился. Откройте макет в другом браузере и попробуйте снова.");
+      return;
+    }
+    orderDialog.close();
+    changeView("clients", true);
+    showNote("Заказ сохранён в карточке клиента.");
+  }
+
+  function onPaymentSubmit(event) {
+    event.preventDefault();
+    if (!pendingPayment || pendingPayment.profile !== state.profile) return;
+    const next = structuredClone(state);
+    const currentAccount = next.accounts[next.profile];
+    const order = currentAccount.orders.find((item) => item.id === pendingPayment.id);
+    if (!order || order.paidAt) {
+      paymentDialog.close();
+      return;
+    }
+    order.paidAt = new Date().toISOString();
+    addEvent(currentAccount, "payment_marked", order.id);
+    try {
+      writeState(next);
+    } catch {
+      showError("#pay-save-error", "Статус оплаты не сохранился. Попробуйте открыть макет в другом браузере.");
+      return;
+    }
+    paymentDialog.close();
+    render();
+    $("#view-" + activeView + " h1").focus({ preventScroll: true });
+    showNote("Оплата отмечена.");
+  }
+
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    if (button.dataset.view) changeView(button.dataset.view, true);
+    if (button.dataset.action === "new") openNewOrder();
+    if (button.dataset.action === "pay") openPayment(button.dataset.id);
+    if (button.dataset.action === "close") button.closest("dialog").close();
+  });
+  orderForm.addEventListener("submit", onOrderSubmit);
+  $("#pay-form").addEventListener("submit", onPaymentSubmit);
+  paymentDialog.addEventListener("close", () => { pendingPayment = null; });
+  profilePicker.addEventListener("change", () => {
+    const next = { ...state, profile: profilePicker.value };
+    try {
+      writeState(next);
+      showError("#storage-error", "");
+    } catch {
+      state = next;
+      showError("#storage-error", "Не удалось сохранить выбранный профиль.");
+    }
+    changeView("today");
+  });
+  window.addEventListener("storage", (event) => {
+    if (event.key !== storageKey) return;
+    state = readState();
+    profilePicker.value = state.profile;
+    if (orderDialog.open) orderDialog.close();
+    if (paymentDialog.open) paymentDialog.close();
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

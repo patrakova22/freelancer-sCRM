@@ -1,0 +1,1241 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Заказы · CRM для фрилансера</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --font:"Manrope","Segoe UI",system-ui,-apple-system,sans-serif;
+  --radius:18px;--radius-sm:12px;
+  --gap:clamp(12px,3.6vw,16px);
+  --safe-b:env(safe-area-inset-bottom,0px);
+}
+:root,[data-theme="light"]{
+  color-scheme:light;
+  --bg:#edf2f9;--surface:#ffffff;--surface-2:#f4f7fc;--line:#dbe3ee;--line-strong:#c4d0e0;
+  --text:#14213a;--muted:#5a6a83;--faint:#8592a6;
+  --accent:#1f5fd6;--accent-hover:#174cb0;--accent-ink:#ffffff;--accent-soft:#e2ebfc;
+  --hero-a:#dfeafb;--hero-b:#f7faff;
+  --paid:#11704f;--paid-soft:#dcf2e8;
+  --late:#b3401f;--late-soft:#fde7df;
+  --warn:#835400;--warn-soft:#fff0cf;
+  --info:#1f5fd6;--info-soft:#e2ebfc;
+  --nav:#132443;--nav-text:#c7d3e6;--nav-active:#dce8ff;--nav-active-ink:#0f2a5c;
+  --shadow:0 1px 2px rgba(20,33,58,.06),0 8px 24px -14px rgba(20,33,58,.25);
+}
+[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#110f16;--surface:#1c1923;--surface-2:#24202d;--line:#322d3d;--line-strong:#443d52;
+  --text:#f2eff8;--muted:#aaa3b9;--faint:#7d768c;
+  --accent:#cbb8ff;--accent-hover:#ddd0ff;--accent-ink:#1a1330;--accent-soft:#2e2741;
+  --hero-a:#2a2338;--hero-b:#1c1923;
+  --paid:#86e2b6;--paid-soft:#1d3a2f;
+  --late:#ffb28c;--late-soft:#3d261d;
+  --warn:#f3d27b;--warn-soft:#3a311b;
+  --info:#b8c8ff;--info-soft:#262c45;
+  --nav:#0b0a0f;--nav-text:#aaa3b9;--nav-active:#efe8ff;--nav-active-ink:#1a1330;
+  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 10px 30px -18px rgba(0,0,0,.8);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 var(--font);font-feature-settings:"tnum" 1;min-height:100vh;min-height:var(--tg-viewport-stable-height,100dvh)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+h1,h2,h3,p{margin:0}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:2px;border-radius:10px}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* Shell */
+.app{max-width:560px;margin:0 auto;min-height:100%;display:flex;flex-direction:column}
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:10px var(--gap);background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.logo{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:var(--accent);color:var(--accent-ink);flex:none}
+.logo svg{width:18px;height:18px}
+.topbar .title{font-weight:800;font-size:18px;letter-spacing:-.01em;flex:1;min-width:0}
+.mode{font-size:11px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;padding:4px 8px;border-radius:999px;background:var(--warn-soft);color:var(--warn);white-space:nowrap}
+.mode.live{background:var(--paid-soft);color:var(--paid)}
+.icon-btn{width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;flex:none}
+.icon-btn svg{width:18px;height:18px}
+main{flex:1;padding:4px var(--gap) calc(150px + var(--safe-b))}
+.view{display:grid;gap:var(--gap);animation:fade .18s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Hero */
+.hero{border-radius:var(--radius);padding:18px 18px 16px;background:linear-gradient(135deg,var(--hero-a),var(--hero-b));border:1px solid var(--line);position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;right:-40px;top:-40px;width:160px;height:160px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--accent) 22%,transparent),transparent 70%)}
+.eyebrow{font-size:12.5px;font-weight:700;color:var(--accent);text-transform:none;letter-spacing:.01em}
+.hero h1{font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-.025em;margin-top:2px}
+.hero p{color:var(--muted);margin-top:4px}
+.back{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:0;color:var(--accent);font-weight:700;font-size:13px;margin-bottom:6px}
+
+/* KPI */
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kpi{border-radius:var(--radius-sm);padding:12px;background:var(--surface);border:1px solid var(--line);min-width:0;text-align:left}
+.kpi dt{font-size:12px;font-weight:700;color:var(--muted);line-height:1.25}
+.kpi dd{margin:6px 0 0;font-size:clamp(16px,4.6vw,22px);font-weight:800;letter-spacing:-.02em;line-height:1.15;overflow-wrap:anywhere}
+.kpi small{display:block;font-size:11.5px;color:var(--faint);margin-top:2px;font-weight:600}
+.kpi.is-late{background:var(--late-soft);border-color:transparent}.kpi.is-late dd{color:var(--late)}
+.kpi.is-info{background:var(--accent-soft);border-color:transparent}.kpi.is-info dd{color:var(--accent)}
+
+/* Panels */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+.panel-head{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.panel-head h2{font-size:16px;font-weight:800;flex:1}
+.panel-head .count{font-size:12px;font-weight:800;min-width:24px;height:24px;padding:0 8px;border-radius:999px;display:grid;place-items:center;background:var(--surface-2);color:var(--muted)}
+.badge{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;flex:none}
+.badge svg{width:16px;height:16px}
+.badge.late{background:var(--late-soft);color:var(--late)}
+.badge.warn{background:var(--warn-soft);color:var(--warn)}
+.badge.info{background:var(--info-soft);color:var(--info)}
+.badge.paid{background:var(--paid-soft);color:var(--paid)}
+.panel-sub{padding:0 16px 12px;color:var(--muted);font-size:13px;margin-top:-6px}
+.list{list-style:none;margin:0;padding:0}
+.list>li+li{border-top:1px solid var(--line)}
+.empty{padding:16px;color:var(--muted);font-size:14px}
+
+/* Order row */
+.row{padding:14px 16px;display:grid;gap:8px}
+.row-top{display:flex;gap:12px;align-items:flex-start}
+.row-title{flex:1;min-width:0}
+.row-title h3{font-size:15.5px;font-weight:800;line-height:1.3;overflow-wrap:anywhere}
+.row-title p{color:var(--muted);font-size:13px;margin-top:1px}
+.row-title .link{border:0;background:none;padding:0;color:var(--muted);font-size:13px;text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
+.amount{font-weight:800;white-space:nowrap;font-size:15.5px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--muted);font-size:13px}
+.meta b{color:var(--text);font-weight:700}
+.note{font-size:13.5px;color:var(--text);background:var(--surface-2);border-radius:10px;padding:8px 10px;border-left:3px solid var(--line-strong);overflow-wrap:anywhere}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px;background:var(--surface-2);color:var(--muted);white-space:nowrap}
+.tag.late{background:var(--late-soft);color:var(--late)}
+.tag.paid{background:var(--paid-soft);color:var(--paid)}
+.tag.warn{background:var(--warn-soft);color:var(--warn)}
+.tag.info{background:var(--info-soft);color:var(--info)}
+.tag.demo{background:transparent;border:1px dashed var(--line-strong);color:var(--faint);font-weight:600}
+.tag svg{width:12px;height:12px}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 14px;border-radius:12px;border:1px solid transparent;font-weight:800;font-size:14px;transition:background .15s,transform .1s}
+.btn:active{transform:scale(.98)}
+.btn:disabled{opacity:.55;cursor:default;transform:none}
+.btn svg{width:16px;height:16px}
+.btn-primary{background:var(--accent);color:var(--accent-ink)}
+.btn-primary:hover:not(:disabled){background:var(--accent-hover)}
+.btn-paid{background:var(--paid-soft);color:var(--paid);border-color:color-mix(in srgb,var(--paid) 30%,transparent)}
+.btn-ghost{background:var(--surface);border-color:var(--line);color:var(--text)}
+.btn-ghost:hover:not(:disabled){background:var(--surface-2)}
+.btn-text{background:none;color:var(--accent);padding:8px 4px;min-height:32px}
+.btn-block{width:100%;min-height:48px;font-size:15px}
+.btn-sm{min-height:34px;padding:6px 11px;font-size:13px}
+
+/* Clients */
+.search{display:flex;gap:8px}
+.input{width:100%;min-height:44px;padding:10px 12px;border-radius:12px;border:1px solid var(--line-strong);background:var(--surface);outline:none}
+.input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+.input[aria-invalid="true"]{border-color:var(--late);box-shadow:0 0 0 3px color-mix(in srgb,var(--late) 18%,transparent)}
+textarea.input{min-height:76px;resize:vertical}
+.client{display:flex;gap:12px;align-items:center;padding:14px 16px;width:100%;border:0;background:none;text-align:left}
+.client:hover{background:var(--surface-2)}
+.avatar{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;font-weight:800;font-size:14px;background:var(--accent-soft);color:var(--accent);flex:none}
+.avatar.lg{width:52px;height:52px;border-radius:16px;font-size:17px}
+.client-info{flex:1;min-width:0}
+.client-info b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.client-info span{color:var(--muted);font-size:13px}
+.chev{color:var(--faint);width:18px;height:18px;flex:none}
+.profile{display:flex;gap:14px;align-items:center;padding:16px}
+.profile h2{font-size:19px;font-weight:800;line-height:1.2;overflow-wrap:anywhere}
+.profile p{color:var(--muted);font-size:13px;margin-top:2px;overflow-wrap:anywhere}
+.stat-strip{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line)}
+.stat-strip div{padding:10px 12px}
+.stat-strip div+div{border-left:1px solid var(--line)}
+.stat-strip dt{font-size:11.5px;color:var(--muted);font-weight:700}
+.stat-strip dd{margin:2px 0 0;font-weight:800;font-size:15px;white-space:nowrap}
+
+/* Metrics */
+.pilot{padding:16px;display:grid;gap:12px}
+.pilot h2{font-size:16px;font-weight:800}
+.pilot p{color:var(--muted);font-size:13px}
+.bars{display:grid;gap:10px}
+.bar-label{display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:5px}
+.bar{height:8px;border-radius:999px;background:var(--surface-2);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:inherit;background:var(--accent);transition:width .4s}
+.bar i.done{background:var(--paid)}
+.verdict{font-size:13px;font-weight:700;padding:8px 10px;border-radius:10px;background:var(--surface-2)}
+.verdict.ok{background:var(--paid-soft);color:var(--paid)}
+.metric-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.metric{border:1px solid var(--line);background:var(--surface);border-radius:var(--radius-sm);padding:12px;text-align:left;display:grid;gap:4px;align-content:start;box-shadow:var(--shadow)}
+.metric:hover{border-color:var(--line-strong)}
+.metric h3{font-size:12.5px;font-weight:700;color:var(--muted);line-height:1.3}
+.metric .value{font-size:24px;font-weight:800;letter-spacing:-.02em}
+.metric .hint{font-size:11.5px;color:var(--faint);line-height:1.35}
+.metric .more{font-size:11.5px;font-weight:800;color:var(--accent);margin-top:2px}
+.ring-wrap{display:flex;gap:18px;align-items:center;padding:16px}
+.ring{--p:0%;--l:0%;width:104px;height:104px;border-radius:50%;flex:none;display:grid;place-items:center;
+  background:conic-gradient(var(--paid) 0 var(--p),var(--late) var(--p) var(--l),var(--accent) var(--l) 100%)}
+.ring.is-empty{background:var(--surface-2)}
+.ring span{width:72px;height:72px;border-radius:50%;background:var(--surface);display:grid;place-items:center;font-weight:800;font-size:22px}
+.legend{list-style:none;margin:0;padding:0;display:grid;gap:8px;flex:1;font-size:14px}
+.legend li{display:flex;align-items:center;gap:8px}
+.legend b{margin-left:auto}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.toggle{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:var(--radius-sm);background:var(--surface);border:1px solid var(--line);font-size:14px;font-weight:600}
+.toggle input{width:20px;height:20px;accent-color:var(--accent);flex:none}
+.toggle span{flex:1}
+.event{display:flex;gap:10px;padding:11px 16px;align-items:flex-start}
+.event .badge{width:26px;height:26px;border-radius:8px}
+.event .badge svg{width:13px;height:13px}
+.event div{flex:1;min-width:0}
+.event b{font-size:14px}
+.event p{color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.event time{font-size:12px;color:var(--faint);white-space:nowrap}
+
+/* Dock & nav */
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:30;pointer-events:none}
+.dock-inner{max-width:560px;margin:0 auto;pointer-events:auto}
+.cta{padding:10px var(--gap);background:linear-gradient(to top,var(--bg) 60%,transparent)}
+.cta .btn{box-shadow:0 10px 24px -12px color-mix(in srgb,var(--accent) 80%,transparent)}
+.nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px var(--gap) calc(8px + var(--safe-b));background:var(--nav)}
+.nav button{display:grid;justify-items:center;gap:3px;padding:7px 4px;border:0;border-radius:12px;background:transparent;color:var(--nav-text);font-size:12px;font-weight:700}
+.nav button svg{width:20px;height:20px}
+.nav button[aria-current="page"]{background:var(--nav-active);color:var(--nav-active-ink)}
+
+/* Dialogs */
+dialog{border:0;padding:0;background:transparent;color:var(--text);max-width:560px;width:100%;margin:auto auto 0;max-height:92dvh}
+dialog::backdrop{background:rgba(8,10,20,.48);backdrop-filter:blur(2px)}
+.sheet{background:var(--surface);border-radius:22px 22px 0 0;padding:8px var(--gap) calc(16px + var(--safe-b));display:grid;gap:14px;max-height:92dvh;overflow:auto;animation:up .2s ease}
+@keyframes up{from{transform:translateY(24px)}to{transform:none}}
+.grip{width:40px;height:4px;border-radius:4px;background:var(--line-strong);margin:2px auto 0}
+.sheet-head{display:flex;align-items:center;gap:10px}
+.sheet-head h2{font-size:19px;font-weight:800;flex:1}
+.sheet-head p{color:var(--muted);font-size:13px}
+.field{display:grid;gap:6px}
+.field label{font-size:13px;font-weight:800}
+.field .opt{font-weight:600;color:var(--faint)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.err{color:var(--late);font-size:12.5px;font-weight:700}
+.form-error{background:var(--late-soft);color:var(--late);padding:10px 12px;border-radius:12px;font-size:13.5px;font-weight:700}
+.help{color:var(--faint);font-size:12px}
+.confirm-card{background:var(--surface-2);border-radius:14px;padding:12px 14px;display:grid;gap:4px}
+.confirm-card b{font-size:16px}
+.confirm-card span{color:var(--muted);font-size:13.5px}
+.btn-row{display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
+.def{display:grid;gap:10px}
+.def div{background:var(--surface-2);border-radius:12px;padding:10px 12px}
+.def dt{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.def dd{margin:3px 0 0;font-size:14px}
+.def code{font-size:12.5px;background:var(--surface);padding:1px 5px;border-radius:6px;border:1px solid var(--line)}
+.recon{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.recon table{width:100%;border-collapse:collapse;font-size:12.5px}
+.recon th,.recon td{padding:7px 9px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+.recon th{background:var(--surface-2);font-weight:800;color:var(--muted)}
+.recon tr:last-child td{border-bottom:0}
+.recon td:not(:first-child),.recon th{white-space:nowrap}
+
+/* Auth */
+.auth{min-height:100dvh;display:grid;place-items:center;padding:24px var(--gap)}
+.auth-card{width:100%;max-width:420px;display:grid;gap:16px}
+.auth-card .logo{width:52px;height:52px;border-radius:16px}
+.auth-card .logo svg{width:26px;height:26px}
+.auth-card h1{font-size:26px;font-weight:800;letter-spacing:-.02em}
+.auth-card>p{color:var(--muted)}
+.demo-accounts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.demo-accounts button{border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:12px;text-align:left;display:grid;gap:2px}
+.demo-accounts b{font-size:14px}
+.demo-accounts span{font-size:12px;color:var(--muted)}
+
+/* Menu sheet */
+.menu-list{display:grid;gap:8px}
+.menu-item{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:var(--surface-2);border:0;text-align:left;width:100%}
+.menu-item span{flex:1}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--surface-2);padding:4px;border-radius:12px}
+.seg button{border:0;background:transparent;border-radius:9px;padding:8px;font-weight:700;font-size:13px;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+
+/* Toast & loading */
+.toast{position:fixed;left:50%;bottom:calc(150px + var(--safe-b));transform:translateX(-50%);z-index:60;background:var(--text);color:var(--bg);padding:11px 16px;border-radius:14px;font-weight:700;font-size:14px;max-width:calc(100% - 32px);box-shadow:0 12px 30px -10px rgba(0,0,0,.5);display:flex;gap:8px;align-items:center}
+.toast.is-error{background:var(--late);color:#fff}
+.loading{min-height:60dvh;display:grid;place-items:center;color:var(--muted)}
+.spinner{width:28px;height:28px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite;margin:0 auto 10px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.banner{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:var(--radius-sm);background:var(--warn-soft);color:var(--warn);font-size:13px;font-weight:600}
+.banner.error{background:var(--late-soft);color:var(--late)}
+.banner button{margin-left:auto}
+
+@media (min-width:720px){
+  main{padding-top:12px}
+  .hero h1{font-size:34px}
+  .metric-grid{grid-template-columns:repeat(3,1fr)}
+}
+@media (max-width:360px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .kpis .kpi:last-child{grid-column:1/-1}
+  .two{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M7 9h10M7 13h6"/></symbol>
+  <symbol id="i-today" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16" rx="4"/><path d="M3 9.5h18M8 3v3M16 3v3"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.8a3.3 3.3 0 0 1 0 6.4M18 14.8c1.9.6 3.1 2.2 3.5 5.2"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V12M12 20V5M19 20v-9"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.5-.9-1.6-1.4-2.8-1.4-1.6 0-2.8.8-2.8 2 0 2.8 5.8 1.4 5.8 4.3 0 1.2-1.3 2.1-3 2.1-1.4 0-2.5-.6-3-1.6M12 6v1.8M12 16.2V18"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-3.6 3.6-5.5 7-5.5s6 1.9 7 5.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></symbol>
+  <symbol id="i-user-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.8-3.6 3.4-5.5 6.5-5.5 1.5 0 2.9.4 4 1.3M18 14v6M15 17h6"/></symbol>
+</svg>
+
+<div id="loading" class="loading"><div><div class="spinner"></div>Загружаем данные…</div></div>
+
+<!-- Вход -->
+<section id="auth" class="auth" hidden>
+  <form id="auth-form" class="auth-card" novalidate>
+    <span class="logo" aria-hidden="true"><svg><use href="#i-logo"/></svg></span>
+    <div>
+      <h1>CRM для фрилансера</h1>
+      <p class="help" id="auth-mode-note" style="margin-top:4px"></p>
+    </div>
+    <p>Клиенты, заказы, сроки сдачи и ожидаемые оплаты в одном месте.</p>
+    <div id="demo-accounts" class="demo-accounts" hidden>
+      <button type="button" data-demo="a"><b>Учебный аккаунт А</b><span>a@demo.crm · основной сценарий</span></button>
+      <button type="button" data-demo="b"><b>Учебный аккаунт Б</b><span>b@demo.crm · проверка доступа</span></button>
+    </div>
+    <div class="field"><label for="auth-email">Email</label><input class="input" id="auth-email" name="email" type="email" autocomplete="username" inputmode="email" required></div>
+    <div class="field"><label for="auth-password">Пароль</label><input class="input" id="auth-password" name="password" type="password" autocomplete="current-password" required></div>
+    <p id="auth-error" class="form-error" role="alert" hidden></p>
+    <button class="btn btn-primary btn-block" type="submit" id="auth-submit">Войти</button>
+  </form>
+</section>
+
+<!-- Приложение -->
+<div id="app" class="app" hidden>
+  <header class="topbar">
+    <span class="logo" aria-hidden="true"><svg><use href="#i-logo"/></svg></span>
+    <span class="title" id="topbar-title">Заказы</span>
+    <span id="mode-badge" class="mode">Учебный режим</span>
+    <button class="icon-btn" type="button" data-action="menu" aria-label="Профиль и настройки"><svg><use href="#i-menu"/></svg></button>
+  </header>
+
+  <main id="main">
+    <div id="global-banner" class="banner error" role="alert" hidden></div>
+
+    <section id="view-today" class="view" aria-labelledby="h-today" hidden>
+      <div class="hero">
+        <p class="eyebrow" id="today-date"></p>
+        <h1 id="h-today" tabindex="-1">Сегодня</h1>
+        <p>Что сдать и каких денег ждать</p>
+      </div>
+      <dl class="kpis" id="today-kpis"></dl>
+      <div id="today-seed" hidden></div>
+      <div id="today-sections" class="view" style="animation:none"></div>
+    </section>
+
+    <section id="view-clients" class="view" aria-labelledby="h-clients" hidden>
+      <div class="hero">
+        <p class="eyebrow" id="clients-count"></p>
+        <h1 id="h-clients" tabindex="-1">Клиенты</h1>
+        <p>Карточки клиентов и их заказы</p>
+      </div>
+      <div class="search">
+        <label class="sr" for="client-search">Поиск клиента</label>
+        <input class="input" id="client-search" type="search" placeholder="Найти клиента" autocomplete="off">
+        <button class="btn btn-ghost" type="button" data-action="new-client" aria-label="Новый клиент"><svg><use href="#i-user-plus"/></svg></button>
+      </div>
+      <section class="panel" aria-label="Список клиентов"><ul class="list" id="client-list"></ul></section>
+    </section>
+
+    <section id="view-client" class="view" aria-labelledby="h-client" hidden>
+      <div>
+        <button class="back" type="button" data-action="back"><svg width="14" height="14"><use href="#i-back"/></svg>Все клиенты</button>
+        <section class="panel" id="client-profile"></section>
+      </div>
+      <section class="panel" aria-labelledby="h-client-orders">
+        <header class="panel-head"><span class="badge info" aria-hidden="true"><svg><use href="#i-box"/></svg></span><h2 id="h-client-orders">Заказы</h2><span class="count" id="client-order-count">0</span></header>
+        <ul class="list" id="client-orders"></ul>
+      </section>
+    </section>
+
+    <section id="view-metrics" class="view" aria-labelledby="h-metrics" hidden>
+      <div class="hero">
+        <p class="eyebrow" id="metrics-scope"></p>
+        <h1 id="h-metrics" tabindex="-1">Метрики</h1>
+        <p>Нажмите на показатель, чтобы увидеть формулу и исходные записи</p>
+      </div>
+      <label class="toggle"><input type="checkbox" id="include-demo"><span>Учитывать учебные записи</span><span class="tag demo" id="demo-count"></span></label>
+      <section class="panel pilot" id="pilot" aria-labelledby="h-pilot"></section>
+      <div class="metric-grid" id="metric-grid"></div>
+      <section class="panel" aria-labelledby="h-ring">
+        <header class="panel-head"><span class="badge paid" aria-hidden="true"><svg><use href="#i-coin"/></svg></span><h2 id="h-ring">Оплаты по заказам</h2></header>
+        <div class="ring-wrap" id="ring"></div>
+      </section>
+      <section class="panel" aria-labelledby="h-events">
+        <header class="panel-head"><span class="badge info" aria-hidden="true"><svg><use href="#i-chart"/></svg></span><h2 id="h-events">Журнал событий</h2><button class="btn btn-text btn-sm" type="button" data-action="export">CSV</button></header>
+        <ul class="list" id="event-log"></ul>
+      </section>
+    </section>
+  </main>
+
+  <div class="dock">
+    <div class="dock-inner">
+      <div class="cta" id="cta"><button class="btn btn-primary btn-block" type="button" data-action="new-order"><svg><use href="#i-plus"/></svg>Новый заказ</button></div>
+      <nav class="nav" aria-label="Разделы">
+        <button type="button" data-view="today"><svg><use href="#i-today"/></svg>Сегодня</button>
+        <button type="button" data-view="clients"><svg><use href="#i-users"/></svg>Клиенты</button>
+        <button type="button" data-view="metrics"><svg><use href="#i-chart"/></svg>Метрики</button>
+      </nav>
+    </div>
+  </div>
+</div>
+
+<!-- Новый заказ -->
+<dialog id="order-dialog" aria-labelledby="order-dialog-title">
+  <form id="order-form" class="sheet" method="dialog" novalidate>
+    <div class="grip" aria-hidden="true"></div>
+    <div class="sheet-head"><h2 id="order-dialog-title">Новый заказ</h2><button class="icon-btn" type="button" data-action="close" aria-label="Закрыть"><svg><use href="#i-x"/></svg></button></div>
+    <div class="field">
+      <label for="order-client">Клиент</label>
+      <select class="input" id="order-client" name="client"></select>
+      <p class="err" id="client-error" hidden></p>
+    </div>
+    <div class="field">
+      <label for="order-title">Что сделать</label>
+      <input class="input" id="order-title" name="title" maxlength="120" autocomplete="off" placeholder="Например, редизайн лендинга" aria-describedby="title-error">
+      <p class="err" id="title-error" hidden></p>
+    </div>
+    <div class="field">
+      <label for="order-amount">Сумма, ₽</label>
+      <input class="input" id="order-amount" name="amount" inputmode="numeric" autocomplete="off" placeholder="24 000" aria-describedby="amount-error">
+      <p class="err" id="amount-error" hidden></p>
+    </div>
+    <div class="two">
+      <div class="field">
+        <label for="order-due">Срок сдачи</label>
+        <input class="input" id="order-due" name="due" type="date" aria-describedby="due-error">
+        <p class="err" id="due-error" hidden></p>
+      </div>
+      <div class="field">
+        <label for="order-payment">Ждём оплату</label>
+        <input class="input" id="order-payment" name="payment" type="date" aria-describedby="payment-error">
+        <p class="err" id="payment-error" hidden></p>
+      </div>
+    </div>
+    <div class="field">
+      <label for="order-note">Договорённости <span class="opt">· необязательно</span></label>
+      <textarea class="input" id="order-note" name="note" maxlength="500" placeholder="Этапы, правки, способ оплаты"></textarea>
+    </div>
+    <p class="form-error" id="order-error" role="alert" hidden></p>
+    <button class="btn btn-primary btn-block" type="submit" id="order-submit">Сохранить заказ</button>
+  </form>
+</dialog>
+
+<!-- Новый клиент -->
+<dialog id="client-dialog" aria-labelledby="client-dialog-title">
+  <form id="client-form" class="sheet" method="dialog" novalidate>
+    <div class="grip" aria-hidden="true"></div>
+    <div class="sheet-head"><h2 id="client-dialog-title">Новый клиент</h2><button class="icon-btn" type="button" data-action="close" aria-label="Закрыть"><svg><use href="#i-x"/></svg></button></div>
+    <div class="field">
+      <label for="client-name">Имя или компания</label>
+      <input class="input" id="client-name" name="name" maxlength="80" autocomplete="off" aria-describedby="name-error">
+      <p class="err" id="name-error" hidden></p>
+    </div>
+    <div class="field">
+      <label for="client-source">Откуда пришёл</label>
+      <select class="input" id="client-source" name="source">
+        <option value="exchange">Фриланс-биржа</option>
+        <option value="chat">Переписка в мессенджере</option>
+        <option value="referral">По рекомендации</option>
+        <option value="other">Другое</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="client-contact">Контакт <span class="opt">· необязательно</span></label>
+      <input class="input" id="client-contact" name="contact" maxlength="120" autocomplete="off" placeholder="@username, почта или профиль на бирже">
+    </div>
+    <div class="field">
+      <label for="client-note">Заметка <span class="opt">· необязательно</span></label>
+      <textarea class="input" id="client-note" name="note" maxlength="500"></textarea>
+    </div>
+    <p class="form-error" id="client-form-error" role="alert" hidden></p>
+    <button class="btn btn-primary btn-block" type="submit" id="client-submit">Сохранить клиента</button>
+  </form>
+</dialog>
+
+<!-- Подтверждение действия -->
+<dialog id="confirm-dialog" aria-labelledby="confirm-title">
+  <form id="confirm-form" class="sheet" method="dialog">
+    <div class="grip" aria-hidden="true"></div>
+    <div class="sheet-head"><div style="flex:1"><h2 id="confirm-title"></h2><p id="confirm-sub"></p></div></div>
+    <div class="confirm-card" id="confirm-card"></div>
+    <p class="form-error" id="confirm-error" role="alert" hidden></p>
+    <div class="btn-row">
+      <button class="btn btn-ghost btn-block" type="button" data-action="close">Отмена</button>
+      <button class="btn btn-primary btn-block" type="submit" id="confirm-submit"></button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Метрика: формула и сверка -->
+<dialog id="metric-dialog" aria-labelledby="metric-title">
+  <div class="sheet">
+    <div class="grip" aria-hidden="true"></div>
+    <div class="sheet-head"><h2 id="metric-title"></h2><button class="icon-btn" type="button" data-action="close" aria-label="Закрыть"><svg><use href="#i-x"/></svg></button></div>
+    <div id="metric-body" class="def"></div>
+  </div>
+</dialog>
+
+<!-- Профиль -->
+<dialog id="menu-dialog" aria-labelledby="menu-title">
+  <div class="sheet">
+    <div class="grip" aria-hidden="true"></div>
+    <div class="sheet-head"><div style="flex:1"><h2 id="menu-title">Профиль</h2><p id="menu-email"></p></div><button class="icon-btn" type="button" data-action="close" aria-label="Закрыть"><svg><use href="#i-x"/></svg></button></div>
+    <div class="field"><label>Тема</label>
+      <div class="seg" role="group" aria-label="Тема оформления">
+        <button type="button" data-theme-choice="auto">Авто</button>
+        <button type="button" data-theme-choice="light">Светлая</button>
+        <button type="button" data-theme-choice="dark">Тёмная</button>
+      </div>
+    </div>
+    <div class="menu-list">
+      <button class="menu-item" type="button" data-action="seed"><svg width="18" height="18"><use href="#i-box"/></svg><span>Добавить учебные данные</span></button>
+      <label class="menu-item" id="fail-toggle-row" hidden><svg width="18" height="18"><use href="#i-x"/></svg><span>Имитировать сбой сохранения<br><small class="help">Для проверки ошибки и повтора</small></span><input type="checkbox" id="fail-toggle" style="width:20px;height:20px"></label>
+      <button class="menu-item" type="button" data-action="logout"><svg width="18" height="18"><use href="#i-back"/></svg><span>Выйти</span></button>
+    </div>
+    <p class="help" id="menu-mode"></p>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+(() => {
+"use strict";
+
+/* ───────────── Настройки ─────────────
+   Оставьте пустыми — приложение работает в учебном режиме на данных браузера.
+   Вставьте URL проекта и anon key из Supabase → Project Settings → API — подключится общая база.
+   anon key публичный: доступ к строкам ограничивают правила RLS из supabase/schema.sql. */
+const CONFIG = {
+  SUPABASE_URL: "",
+  SUPABASE_ANON_KEY: ""
+};
+
+/* ───────────── Утилиты ───────────── */
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+const tg = window.Telegram?.WebApp;
+const inTelegram = Boolean(tg && tg.initData);
+const rub = new Intl.NumberFormat("ru-RU");
+const fmtShort = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short" });
+const fmtLong = new Intl.DateTimeFormat("ru-RU", { weekday: "long", day: "numeric", month: "long" });
+const fmtTime = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" });
+const SOURCES = { exchange: "Фриланс-биржа", chat: "Переписка", referral: "Рекомендация", other: "Другое" };
+const EVENT_LABELS = {
+  app_opened: "Открыл приложение", client_created: "Клиент добавлен", order_created: "Заказ создан",
+  order_delivered: "Работа сдана", payment_marked: "Оплата отмечена"
+};
+
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const money = (n) => rub.format(n) + " ₽";
+function dayKey(d = new Date()) { return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-"); }
+function fromKey(k) { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); }
+function addDays(k, n) { const d = fromKey(k); d.setDate(d.getDate() + n); return dayKey(d); }
+function diffDays(a, b) { return Math.round((fromKey(a) - fromKey(b)) / 86400000); }
+const shortDate = (k) => fmtShort.format(fromKey(k));
+function relDay(k, today) {
+  const d = diffDays(k, today);
+  if (d === 0) return "сегодня"; if (d === 1) return "завтра"; if (d === -1) return "вчера";
+  return shortDate(k);
+}
+function plural(n, one, few, many) { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; }
+const uuid = () => globalThis.crypto?.randomUUID?.() || "id-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10);
+function initials(name) { return name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?"; }
+function haptic(kind) { try { tg?.HapticFeedback?.notificationOccurred(kind); } catch {} }
+function safeStorage(op, key, value) { try { return op === "get" ? localStorage.getItem(key) : localStorage.setItem(key, value); } catch { return null; } }
+
+/* ───────────── Хранилище: учебный режим (данные браузера) ─────────────
+   Повторяет правила базы: каждая запись принадлежит владельцу, чужие строки не видны,
+   заказ можно привязать только к своему клиенту, повтор отправки не создаёт дубль. */
+class DemoStore {
+  constructor() { this.key = "fcrm-demo-v2"; this.failWrites = false; this.mode = "demo"; }
+  read() {
+    let db = null;
+    try { db = JSON.parse(localStorage.getItem(this.key)); } catch {}
+    if (!db?.users) db = {
+      users: [
+        { id: "user-a", email: "a@demo.crm", password: "demo123" },
+        { id: "user-b", email: "b@demo.crm", password: "demo123" }
+      ],
+      session: null, clients: [], orders: [], events: []
+    };
+    return db;
+  }
+  write(db) {
+    if (this.failWrites) throw new Error("network");
+    localStorage.setItem(this.key, JSON.stringify(db));
+  }
+  async delay() { await new Promise((r) => setTimeout(r, 260)); }
+  async init() {}
+  async getUser() { const db = this.read(); const u = db.users.find((x) => x.id === db.session); return u ? { id: u.id, email: u.email } : null; }
+  async signIn(email, password) {
+    await this.delay();
+    const db = this.read();
+    const u = db.users.find((x) => x.email === email.trim().toLowerCase() && x.password === password);
+    if (!u) throw new Error("Неверный email или пароль.");
+    db.session = u.id; this.write(db);
+    return { id: u.id, email: u.email };
+  }
+  async signOut() { const db = this.read(); db.session = null; try { this.write(db); } catch {} }
+  async loadAll(uid) {
+    await this.delay();
+    const db = this.read();
+    const own = (r) => r.owner_id === uid;
+    return { clients: db.clients.filter(own), orders: db.orders.filter(own), events: db.events.filter(own) };
+  }
+  pushEvent(db, uid, e) {
+    const unique = ["order_created", "order_delivered", "payment_marked"].includes(e.type);
+    if (unique && db.events.some((x) => x.order_id === e.order_id && x.type === e.type)) return;
+    if (e.type === "app_opened" && db.events.some((x) => x.owner_id === uid && x.type === "app_opened" && x.local_day === e.local_day)) return;
+    db.events.push({ id: uuid(), owner_id: uid, order_id: null, client_id: null, is_demo: false, created_at: new Date().toISOString(), ...e });
+  }
+  async createClient(uid, c) {
+    await this.delay();
+    const db = this.read();
+    const row = { id: uuid(), owner_id: uid, name: c.name, contact: c.contact || null, source: c.source, note: c.note || null, is_demo: false, created_at: new Date().toISOString() };
+    db.clients.push(row);
+    this.pushEvent(db, uid, { type: "client_created", client_id: row.id, local_day: dayKey() });
+    this.write(db);
+    return row;
+  }
+  async createOrder(uid, o) {
+    await this.delay();
+    const db = this.read();
+    const existing = db.orders.find((x) => x.owner_id === uid && x.request_id === o.requestId);
+    if (existing) return existing;
+    if (!db.clients.some((c) => c.id === o.clientId && c.owner_id === uid)) throw new Error("forbidden");
+    const row = {
+      id: uuid(), owner_id: uid, client_id: o.clientId, request_id: o.requestId, title: o.title, amount: o.amount,
+      due_date: o.dueDate, payment_date: o.paymentDate, note: o.note || null,
+      delivered_at: null, delivered_on: null, paid_at: null, paid_on: null, is_demo: false, created_at: new Date().toISOString()
+    };
+    db.orders.push(row);
+    this.pushEvent(db, uid, { type: "order_created", order_id: row.id, client_id: row.client_id, local_day: dayKey() });
+    this.write(db);
+    return row;
+  }
+  async mark(uid, orderId, kind) {
+    await this.delay();
+    const db = this.read();
+    const o = db.orders.find((x) => x.id === orderId && x.owner_id === uid);
+    if (!o) throw new Error("forbidden");
+    const at = kind === "paid" ? "paid_at" : "delivered_at", on = kind === "paid" ? "paid_on" : "delivered_on";
+    if (o[at]) return o;
+    o[at] = new Date().toISOString(); o[on] = dayKey();
+    this.pushEvent(db, uid, { type: kind === "paid" ? "payment_marked" : "order_delivered", order_id: o.id, client_id: o.client_id, local_day: o[on], is_demo: o.is_demo });
+    this.write(db);
+    return o;
+  }
+  async logOpen(uid) { const db = this.read(); this.pushEvent(db, uid, { type: "app_opened", local_day: dayKey() }); try { this.write(db); } catch {} }
+  async seed(uid, bundle) {
+    const db = this.read();
+    db.clients.push(...bundle.clients.map((r) => ({ ...r, owner_id: uid })));
+    db.orders.push(...bundle.orders.map((r) => ({ ...r, owner_id: uid })));
+    db.events.push(...bundle.events.map((r) => ({ ...r, owner_id: uid })));
+    this.write(db);
+  }
+}
+
+/* ───────────── Хранилище: Supabase ───────────── */
+class SupaStore {
+  constructor(url, key) { this.url = url; this.key = key; this.mode = "supabase"; this.failWrites = false; }
+  async init() {
+    const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
+    this.sb = createClient(this.url, this.key, { auth: { persistSession: true, autoRefreshToken: true } });
+  }
+  check({ data, error }) { if (error) throw Object.assign(new Error(error.message), { code: error.code }); return data; }
+  async getUser() { const { data } = await this.sb.auth.getSession(); const u = data.session?.user; return u ? { id: u.id, email: u.email } : null; }
+  async signIn(email, password) {
+    const { data, error } = await this.sb.auth.signInWithPassword({ email: email.trim(), password });
+    if (error) throw new Error(/invalid/i.test(error.message) ? "Неверный email или пароль." : "Не удалось войти: " + error.message);
+    return { id: data.user.id, email: data.user.email };
+  }
+  async signOut() { await this.sb.auth.signOut(); }
+  async loadAll() {
+    const [c, o, e] = await Promise.all([
+      this.sb.from("clients").select("*").order("created_at"),
+      this.sb.from("orders").select("*").order("created_at"),
+      this.sb.from("events").select("*").order("created_at")
+    ]);
+    return { clients: this.check(c), orders: this.check(o), events: this.check(e) };
+  }
+  async createClient(uid, c) {
+    const row = this.check(await this.sb.from("clients").insert({ name: c.name, contact: c.contact || null, source: c.source, note: c.note || null }).select().single());
+    await this.sb.from("events").insert({ type: "client_created", client_id: row.id, local_day: dayKey() });
+    return row;
+  }
+  async createOrder(uid, o) {
+    return this.check(await this.sb.rpc("create_order", {
+      p_request_id: o.requestId, p_client_id: o.clientId, p_title: o.title, p_amount: o.amount,
+      p_due_date: o.dueDate, p_payment_date: o.paymentDate, p_note: o.note || "", p_local_day: dayKey()
+    }));
+  }
+  async mark(uid, orderId, kind) {
+    return this.check(await this.sb.rpc(kind === "paid" ? "mark_order_paid" : "mark_order_delivered", { p_order_id: orderId, p_local_day: dayKey() }));
+  }
+  async logOpen() { try { await this.sb.rpc("log_app_open", { p_local_day: dayKey() }); } catch {} }
+  async seed(uid, bundle) {
+    this.check(await this.sb.from("clients").insert(bundle.clients.map(({ owner_id, ...r }) => r)));
+    this.check(await this.sb.from("orders").insert(bundle.orders.map(({ owner_id, ...r }) => r)));
+    this.check(await this.sb.from("events").insert(bundle.events.map(({ owner_id, id, ...r }) => r)));
+  }
+}
+
+/* ───────────── Учебные данные ───────────── */
+function demoBundle() {
+  const t = dayKey(), ts = (k, h = 11) => { const d = fromKey(k); d.setHours(h, 0, 0, 0); return d.toISOString(); };
+  const C = (name, source, contact, note) => ({ id: uuid(), name, source, contact, note, is_demo: true, created_at: ts(addDays(t, -12)) });
+  const anna = C("Анна Леонова", "exchange", "Kwork · anna_leon", "Студия веб-дизайна, отвечает вечером.");
+  const olga = C("Ольга Смирнова", "referral", "@olga_cafe", "Кофейня, пришла по рекомендации Бориса.");
+  const boris = C("Борис Ким", "chat", "@boriskim", "Платит частями, просит закрывающие документы.");
+  const O = (client, title, amount, due, pay, note, delivered, paid, created) => ({
+    id: uuid(), client_id: client.id, request_id: uuid(), title, amount, due_date: addDays(t, due), payment_date: addDays(t, pay), note,
+    delivered_at: delivered == null ? null : ts(addDays(t, delivered), 18), delivered_on: delivered == null ? null : addDays(t, delivered),
+    paid_at: paid == null ? null : ts(addDays(t, paid), 12), paid_on: paid == null ? null : addDays(t, paid),
+    is_demo: true, created_at: ts(addDays(t, created))
+  });
+  const orders = [
+    O(anna, "Редизайн лендинга", 24000, 0, 3, "Финальный макет и ссылка на Figma. Оплата после приёмки.", null, null, -6),
+    O(anna, "Серия обложек", 8500, -3, -1, "Пять обложек в двух размерах. Файлы переданы.", -3, null, -9),
+    O(olga, "Логотип для кофейни", 15000, 2, 0, "Предоплата 100% до сдачи.", null, null, -4),
+    O(olga, "Тексты для сайта", 12000, -6, -4, "Три страницы, одна правка.", -7, -2, -11),
+    O(boris, "Презентация для инвесторов", 18000, -10, -8, "12 слайдов.", -11, -8, -12),
+    O(boris, "Баннеры для рекламы", 6000, 4, 6, "Четыре размера для VK Рекламы.", null, null, -1)
+  ];
+  const events = [];
+  const E = (type, o, day, h = 11) => events.push({ id: uuid(), type, order_id: o?.id ?? null, client_id: o?.client_id ?? null, local_day: day, is_demo: true, created_at: ts(day, h) });
+  orders.forEach((o) => {
+    E("order_created", o, dayKey(new Date(o.created_at)), 10);
+    if (o.delivered_on) E("order_delivered", o, o.delivered_on, 18);
+    if (o.paid_on) E("payment_marked", o, o.paid_on, 12);
+  });
+  return { clients: [anna, olga, boris], orders, events };
+}
+
+/* ───────────── Состояние ───────────── */
+const state = {
+  store: null, user: null, data: { clients: [], orders: [], events: [] },
+  view: "today", clientId: null, includeDemo: true, search: "",
+  orderRequestId: null, pending: null
+};
+
+/* ───────────── Расчёты ───────────── */
+function orderStatus(o, today) {
+  const paid = Boolean(o.paid_at), delivered = Boolean(o.delivered_at);
+  return {
+    paid, delivered,
+    payLate: !paid && o.payment_date < today,
+    payToday: !paid && o.payment_date === today,
+    dueToday: !delivered && o.due_date === today,
+    dueLate: !delivered && o.due_date < today
+  };
+}
+const clientById = (id) => state.data.clients.find((c) => c.id === id);
+
+function computeMetrics(includeDemo) {
+  const today = dayKey();
+  const keep = (r) => includeDemo || !r.is_demo;
+  const orders = state.data.orders.filter(keep);
+  const events = state.data.events.filter(keep);
+  const created = events.filter((e) => e.type === "order_created");
+  const days = [...new Set(events.map((e) => e.local_day))].sort();
+  const lateNow = orders.filter((o) => !o.paid_at && o.payment_date < today);
+  const paidOrders = orders.filter((o) => o.paid_on);
+  const paidOnTime = paidOrders.filter((o) => o.paid_on <= o.payment_date);
+  const paidLate = paidOrders.filter((o) => o.paid_on > o.payment_date);
+  const avgDelay = paidLate.length ? paidLate.reduce((s, o) => s + diffDays(o.paid_on, o.payment_date), 0) / paidLate.length : null;
+  const delivered = orders.filter((o) => o.delivered_on);
+  const deliveredOnTime = delivered.filter((o) => o.delivered_on <= o.due_date);
+  const week = orders.filter((o) => !o.paid_at && o.payment_date >= today && o.payment_date <= addDays(today, 7));
+  const pct = (a, b) => (b ? Math.round((100 * a) / b) + "%" : "—");
+  const ordRow = (o, extra) => [o.title, clientById(o.client_id)?.name ?? "—", money(o.amount), extra(o)];
+  return { today, orders, events, created, days, lateNow, paidOrders, paidOnTime, paidLate, avgDelay, delivered, deliveredOnTime, week,
+    list: [
+      { id: "created", title: "Заказов внесено", value: created.length, hint: "Критерий пилота: от 3",
+        what: "Сколько заказов пользователь сам внёс в CRM. Проверяет, готов ли он переносить договорённости вручную (вопрос из ДЗ 1).",
+        how: "Число событий <code>order_created</code>.", src: "Таблица <code>events</code>, поле <code>type</code>.",
+        sql: "select count(*) from events where type = 'order_created';",
+        head: ["Заказ", "Клиент", "День"], rows: created.map((e) => [state.data.orders.find((o) => o.id === e.order_id)?.title ?? "—", clientById(e.client_id)?.name ?? "—", shortDate(e.local_day)]) },
+      { id: "days", title: "Активных дней", value: days.length, hint: "Критерий пилота: от 3",
+        what: "В сколько разных дней пользователь открывал приложение или что-то в нём менял. Показывает, возвращается ли он к сводке.",
+        how: "Число различных <code>local_day</code> среди всех событий пользователя.", src: "Таблица <code>events</code>, поле <code>local_day</code>.",
+        sql: "select count(distinct local_day) from events;",
+        head: ["День", "Событий"], rows: days.map((d) => [shortDate(d), String(events.filter((e) => e.local_day === d).length)]) },
+      { id: "late", title: "Оплат просрочено", value: lateNow.length, hint: money(lateNow.reduce((s, o) => s + o.amount, 0)) + " ждём",
+        what: "Заказы, по которым ожидаемая дата оплаты прошла, а получение денег не отмечено. Главная боль из гипотезы ДЗ 1.",
+        how: "Заказы, где <code>paid_at</code> пусто и <code>payment_date</code> &lt; сегодня.", src: "Таблица <code>orders</code>.",
+        sql: "select count(*), sum(amount) from orders where paid_at is null and payment_date < current_date;",
+        head: ["Заказ", "Клиент", "Сумма", "Ждали"], rows: lateNow.map((o) => ordRow(o, (x) => shortDate(x.payment_date))) },
+      { id: "ontime", title: "Оплачено в срок", value: pct(paidOnTime.length, paidOrders.length), hint: paidOnTime.length + " из " + paidOrders.length + " оплат",
+        what: "Какая доля оплат пришла не позже ожидаемой даты. Базовая линия, с которой сравним эффект напоминаний в ДЗ 3.",
+        how: "Оплаченные заказы, где <code>paid_on</code> ≤ <code>payment_date</code>, делённые на все оплаченные заказы.", src: "Таблица <code>orders</code>, поля <code>paid_on</code> и <code>payment_date</code>.",
+        sql: "select count(*) filter (where paid_on <= payment_date) || ' из ' || count(*) from orders where paid_on is not null;",
+        head: ["Заказ", "Ждали", "Отмечено", "Итог"], rows: paidOrders.map((o) => [o.title, shortDate(o.payment_date), shortDate(o.paid_on), o.paid_on <= o.payment_date ? "в срок" : "+" + diffDays(o.paid_on, o.payment_date) + " дн."]) },
+      { id: "delay", title: "Опоздание оплаты", value: avgDelay == null ? "—" : avgDelay.toFixed(1).replace(".", ",") + " дн.", hint: "среднее по " + paidLate.length + " " + plural(paidLate.length, "оплате", "оплатам", "оплатам"),
+        what: "На сколько дней в среднем задерживаются оплаты, которые пришли позже ожидаемого.",
+        how: "Среднее значение <code>paid_on − payment_date</code> по заказам, оплаченным позже ожидаемой даты.", src: "Таблица <code>orders</code>.",
+        sql: "select round(avg(paid_on - payment_date), 1) from orders where paid_on > payment_date;",
+        head: ["Заказ", "Ждали", "Отмечено", "Дней"], rows: paidLate.map((o) => [o.title, shortDate(o.payment_date), shortDate(o.paid_on), String(diffDays(o.paid_on, o.payment_date))]) },
+      { id: "delivered", title: "Сдано в срок", value: pct(deliveredOnTime.length, delivered.length), hint: deliveredOnTime.length + " из " + delivered.length + " работ",
+        what: "Какая доля работ отмечена сданной не позже срока сдачи.",
+        how: "Сданные заказы, где <code>delivered_on</code> ≤ <code>due_date</code>, делённые на все сданные заказы.", src: "Таблица <code>orders</code>.",
+        sql: "select count(*) filter (where delivered_on <= due_date) || ' из ' || count(*) from orders where delivered_on is not null;",
+        head: ["Заказ", "Срок", "Сдано"], rows: delivered.map((o) => [o.title, shortDate(o.due_date), shortDate(o.delivered_on)]) }
+    ] };
+}
+
+/* ───────────── Рендер ───────────── */
+function tagFor(o, today) {
+  const s = orderStatus(o, today), tags = [];
+  if (o.is_demo) tags.push('<span class="tag demo">учебная запись</span>');
+  if (s.paid) tags.push('<span class="tag paid"><svg><use href="#i-check"/></svg>Оплачено ' + shortDate(o.paid_on) + "</span>");
+  else if (s.payLate) tags.push('<span class="tag late">Оплату ждали ' + relDay(o.payment_date, today) + "</span>");
+  else if (s.payToday) tags.push('<span class="tag warn">Оплата сегодня</span>');
+  else tags.push('<span class="tag">Оплата ' + relDay(o.payment_date, today) + "</span>");
+  if (s.delivered) tags.push('<span class="tag paid">Сдано ' + shortDate(o.delivered_on) + "</span>");
+  else if (s.dueLate) tags.push('<span class="tag late">Срок сдачи прошёл</span>');
+  else if (s.dueToday) tags.push('<span class="tag warn">Сдать сегодня</span>');
+  else tags.push('<span class="tag info">Сдать ' + relDay(o.due_date, today) + "</span>");
+  return tags.join("");
+}
+function orderRow(o, today, opts = {}) {
+  const s = orderStatus(o, today), c = clientById(o.client_id);
+  const sub = opts.showClient && c ? '<button class="link" type="button" data-open-client="' + esc(c.id) + '">' + esc(c.name) + "</button>" : "";
+  const meta = opts.meta === false ? "" : '<div class="meta"><span>Срок сдачи <b>' + shortDate(o.due_date) + '</b></span><span>Оплата <b>' + shortDate(o.payment_date) + "</b></span></div>";
+  const note = opts.note && o.note ? '<p class="note">' + esc(o.note) + "</p>" : "";
+  const acts = [];
+  if (opts.focus === "pay" || (!opts.focus && !s.paid)) if (!s.paid) acts.push('<button class="btn btn-paid btn-sm" type="button" data-pay="' + esc(o.id) + '"><svg><use href="#i-coin"/></svg>Оплата получена</button>');
+  if (opts.focus === "deliver" || (!opts.focus && !s.delivered)) if (!s.delivered) acts.push('<button class="btn btn-ghost btn-sm" type="button" data-deliver="' + esc(o.id) + '"><svg><use href="#i-check"/></svg>Работа сдана</button>');
+  return '<li class="row"><div class="row-top"><div class="row-title"><h3>' + esc(o.title) + "</h3>" + (sub ? "<p>" + sub + "</p>" : "") +
+    '</div><span class="amount">' + money(o.amount) + "</span></div>" + meta + note +
+    '<div class="actions">' + (opts.tags === false ? "" : tagFor(o, today)) + "</div>" +
+    (acts.length ? '<div class="actions">' + acts.join("") + "</div>" : "") + "</li>";
+}
+function section(id, icon, tone, title, sub, items, empty) {
+  return '<section class="panel" aria-labelledby="' + id + '"><header class="panel-head"><span class="badge ' + tone + '" aria-hidden="true"><svg><use href="#' + icon + '"/></svg></span><h2 id="' + id + '">' + title + '</h2><span class="count">' + items.length + "</span></header>" +
+    (sub ? '<p class="panel-sub" style="margin-top:10px">' + sub + "</p>" : "") +
+    (items.length ? '<ul class="list">' + items.join("") + "</ul>" : '<p class="empty">' + empty + "</p>") + "</section>";
+}
+
+function renderToday() {
+  const today = dayKey(), orders = state.data.orders;
+  const d = fmtLong.format(new Date());
+  $("#today-date").textContent = d[0].toUpperCase() + d.slice(1);
+  const payLate = orders.filter((o) => orderStatus(o, today).payLate).sort((a, b) => a.payment_date.localeCompare(b.payment_date));
+  const payToday = orders.filter((o) => orderStatus(o, today).payToday);
+  const due = orders.filter((o) => { const s = orderStatus(o, today); return s.dueToday || s.dueLate; }).sort((a, b) => a.due_date.localeCompare(b.due_date));
+  const soon = orders.filter((o) => !o.paid_at && o.payment_date > today && o.payment_date <= addDays(today, 7)).sort((a, b) => a.payment_date.localeCompare(b.payment_date));
+  const lateSum = payLate.reduce((s, o) => s + o.amount, 0);
+  const weekSum = [...payToday, ...soon].reduce((s, o) => s + o.amount, 0);
+  $("#today-kpis").innerHTML =
+    '<div class="kpi"><dt>Сдать</dt><dd>' + due.length + "</dd><small>" + (due.some((o) => o.due_date < today) ? "есть просрочка" : "сегодня") + "</small></div>" +
+    '<div class="kpi' + (lateSum ? " is-late" : "") + '"><dt>Просрочено</dt><dd>' + money(lateSum) + "</dd><small>" + payLate.length + " " + plural(payLate.length, "заказ", "заказа", "заказов") + "</small></div>" +
+    '<div class="kpi is-info"><dt>Ждём за 7 дней</dt><dd>' + money(weekSum) + "</dd><small>" + (payToday.length + soon.length) + " " + plural(payToday.length + soon.length, "оплата", "оплаты", "оплат") + "</small></div>";
+
+  const seed = $("#today-seed");
+  if (!orders.length) {
+    seed.hidden = false;
+    seed.innerHTML = '<section class="panel"><div class="empty" style="display:grid;gap:12px"><b style="color:var(--text);font-size:16px">Пока нет заказов</b>' +
+      "<span>Добавьте первого клиента и заказ. Или загрузите учебные данные, чтобы посмотреть, как работает сводка: они помечены и не смешиваются с вашими в метриках.</span>" +
+      '<div class="actions"><button class="btn btn-primary btn-sm" type="button" data-action="new-order"><svg><use href="#i-plus"/></svg>Первый заказ</button><button class="btn btn-ghost btn-sm" type="button" data-action="seed">Учебные данные</button></div></div></section>';
+  } else seed.hidden = true;
+
+  const mk = (o, f) => orderRow(o, today, { showClient: true, focus: f, meta: false });
+  $("#today-sections").innerHTML = orders.length ? [
+    section("s-late", "i-clock", "late", "Оплата просрочена", "Дата прошла, получение денег не отмечено.", payLate.map((o) => mk(o, "pay")), "Просроченных оплат нет."),
+    payToday.length ? section("s-paytoday", "i-coin", "warn", "Оплата ожидается сегодня", "", payToday.map((o) => mk(o, "pay")), "") : "",
+    section("s-due", "i-box", "info", "Сдать работу", "Срок сдачи сегодня или уже прошёл.", due.map((o) => mk(o, "deliver")), "На сегодня сдавать нечего."),
+    section("s-soon", "i-today", "paid", "Ближайшие оплаты", "В следующие 7 дней.", soon.map((o) => orderRow(o, today, { showClient: true, focus: "none", meta: false, tags: false }).replace('<div class="actions"></div>', '<div class="actions"><span class="tag">' + relDay(o.payment_date, today) + "</span></div>")), "В ближайшую неделю оплат не ожидается.")
+  ].join("") : "";
+}
+
+function renderClients() {
+  const today = dayKey(), q = state.search.trim().toLowerCase();
+  const list = state.data.clients.filter((c) => !q || c.name.toLowerCase().includes(q) || (c.contact || "").toLowerCase().includes(q));
+  $("#clients-count").textContent = state.data.clients.length + " " + plural(state.data.clients.length, "клиент", "клиента", "клиентов");
+  $("#client-list").innerHTML = list.length ? list.map((c) => {
+    const os = state.data.orders.filter((o) => o.client_id === c.id);
+    const active = os.filter((o) => !o.paid_at || !o.delivered_at).length;
+    const late = os.filter((o) => orderStatus(o, today).payLate).length;
+    const waiting = os.filter((o) => !o.paid_at).reduce((s, o) => s + o.amount, 0);
+    return '<li><button class="client" type="button" data-open-client="' + esc(c.id) + '"><span class="avatar" aria-hidden="true">' + esc(initials(c.name)) +
+      '</span><span class="client-info"><b>' + esc(c.name) + "</b><span>" + esc(SOURCES[c.source] || "") + " · " + active + " " + plural(active, "активный заказ", "активных заказа", "активных заказов") +
+      (waiting ? " · ждём " + money(waiting) : "") + "</span></span>" + (late ? '<span class="tag late">' + late + " просроч.</span>" : "") +
+      '<svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg></button></li>';
+  }).join("") : '<li class="empty">' + (q ? "Никого не нашли." : "Клиентов пока нет. Нажмите «Новый заказ» или добавьте клиента.") + "</li>";
+}
+
+function renderClient() {
+  const c = clientById(state.clientId);
+  if (!c) { go("clients"); return; }
+  const today = dayKey();
+  const os = state.data.orders.filter((o) => o.client_id === c.id).sort((a, b) => (a.paid_at ? 1 : 0) - (b.paid_at ? 1 : 0) || a.payment_date.localeCompare(b.payment_date));
+  const paid = os.filter((o) => o.paid_at).reduce((s, o) => s + o.amount, 0);
+  const waiting = os.filter((o) => !o.paid_at).reduce((s, o) => s + o.amount, 0);
+  $("#client-profile").innerHTML = '<div class="profile"><span class="avatar lg" aria-hidden="true">' + esc(initials(c.name)) + '</span><div style="flex:1;min-width:0"><h2 id="h-client" tabindex="-1">' + esc(c.name) +
+    "</h2><p>" + esc(SOURCES[c.source] || "") + (c.contact ? " · " + esc(c.contact) : "") + "</p>" + (c.is_demo ? '<span class="tag demo" style="margin-top:6px">учебная запись</span>' : "") + "</div></div>" +
+    (c.note ? '<p class="note" style="margin:0 16px 14px">' + esc(c.note) + "</p>" : "") +
+    '<dl class="stat-strip"><div><dt>Заказов</dt><dd>' + os.length + "</dd></div><div><dt>Получено</dt><dd>" + money(paid) + "</dd></div><div><dt>Ждём</dt><dd>" + money(waiting) + "</dd></div></dl>";
+  $("#client-order-count").textContent = os.length;
+  $("#client-orders").innerHTML = os.length ? os.map((o) => orderRow(o, today, { note: true })).join("") : '<li class="empty">У клиента пока нет заказов.</li>';
+}
+
+function renderMetrics() {
+  const demoN = state.data.orders.filter((o) => o.is_demo).length + state.data.clients.filter((c) => c.is_demo).length;
+  $("#include-demo").checked = state.includeDemo;
+  $("#demo-count").textContent = demoN ? demoN + " учебн." : "нет";
+  const m = computeMetrics(state.includeDemo);
+  $("#metrics-scope").textContent = state.includeDemo ? "Все записи, включая учебные" : "Только фактические записи";
+  const c3 = Math.min(m.created.length, 3), d3 = Math.min(m.days.length, 3), ok = m.created.length >= 3 && m.days.length >= 3;
+  $("#pilot").innerHTML = '<div><h2 id="h-pilot">Критерий пилота из ДЗ 1</h2><p>Участник сам вносит 3 реальных заказа и возвращается к продукту в 3 разных дня.</p></div>' +
+    '<div class="bars"><div><div class="bar-label"><span>Заказов внесено</span><span>' + m.created.length + " / 3</span></div><div class=\"bar\"><i class=\"" + (c3 >= 3 ? "done" : "") + '" style="width:' + (c3 / 3) * 100 + '%"></i></div></div>' +
+    '<div><div class="bar-label"><span>Разных дней</span><span>' + m.days.length + " / 3</span></div><div class=\"bar\"><i class=\"" + (d3 >= 3 ? "done" : "") + '" style="width:' + (d3 / 3) * 100 + '%"></i></div></div></div>' +
+    '<p class="verdict' + (ok ? " ok" : "") + '">' + (ok ? "Критерий выполнен для этого пользователя." : "Критерий пока не выполнен.") + (state.includeDemo && demoN ? " Учебные записи учтены — для пилота выключите их." : "") + "</p>";
+  $("#metric-grid").innerHTML = m.list.map((x) => '<button class="metric" type="button" data-metric="' + x.id + '"><h3>' + x.title + '</h3><span class="value">' + x.value + '</span><span class="hint">' + esc(x.hint) + '</span><span class="more">Формула и записи →</span></button>').join("");
+  const total = m.orders.length, paid = m.paidOrders.length, late = m.lateNow.length, wait = total - paid - late;
+  const p = total ? (100 * paid) / total : 0, l = total ? (100 * (paid + late)) / total : 0;
+  $("#ring").innerHTML = '<div class="ring' + (total ? "" : " is-empty") + '" style="--p:' + p + "%;--l:" + l + '%" role="img" aria-label="Оплачено ' + paid + ", просрочено " + late + ", ожидается " + wait + '"><span>' + total + "</span></div>" +
+    '<ul class="legend"><li><span class="dot" style="background:var(--paid)"></span>Оплачено<b>' + paid + '</b></li><li><span class="dot" style="background:var(--late)"></span>Просрочено<b>' + late + '</b></li><li><span class="dot" style="background:var(--accent)"></span>Ожидается<b>' + wait + "</b></li></ul>";
+  const icon = { app_opened: ["i-today", "info"], client_created: ["i-user-plus", "info"], order_created: ["i-box", "info"], order_delivered: ["i-check", "paid"], payment_marked: ["i-coin", "paid"] };
+  const evs = [...m.events].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 40);
+  $("#event-log").innerHTML = evs.length ? evs.map((e) => {
+    const o = state.data.orders.find((x) => x.id === e.order_id), c = clientById(e.client_id), at = new Date(e.created_at), [ic, tone] = icon[e.type] || ["i-chart", "info"];
+    return '<li class="event"><span class="badge ' + tone + '" aria-hidden="true"><svg><use href="#' + ic + '"/></svg></span><div><b>' + EVENT_LABELS[e.type] + (e.is_demo ? ' <span class="tag demo">учебн.</span>' : "") + "</b><p>" + esc(o?.title || c?.name || "—") +
+      '</p></div><time datetime="' + esc(e.created_at) + '">' + fmtShort.format(at) + ", " + fmtTime.format(at) + "</time></li>";
+  }).join("") : '<li class="empty">Событий пока нет.</li>';
+}
+
+function render() {
+  ["today", "clients", "client", "metrics"].forEach((v) => { $("#view-" + v).hidden = state.view !== v; });
+  $$(".nav [data-view]").forEach((b) => b.dataset.view === (state.view === "client" ? "clients" : state.view) ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  $("#cta").hidden = state.view === "metrics";
+  $("#topbar-title").textContent = { today: "Заказы", clients: "Клиенты", client: "Клиент", metrics: "Метрики" }[state.view];
+  if (state.view === "today") renderToday();
+  if (state.view === "clients") renderClients();
+  if (state.view === "client") renderClient();
+  if (state.view === "metrics") renderMetrics();
+  syncBackButton();
+}
+
+function go(view, opts = {}) {
+  state.view = view;
+  if (opts.clientId) state.clientId = opts.clientId;
+  render();
+  window.scrollTo(0, 0);
+  if (opts.focus !== false) $("#view-" + view + " h1, #view-" + view + " h2[tabindex]")?.focus({ preventScroll: true });
+  const url = new URL(location.href);
+  if (view === "metrics") url.searchParams.set("view", "metrics"); else url.searchParams.delete("view");
+  history.replaceState(null, "", url);
+}
+
+/* ───────────── Уведомления ───────────── */
+let toastTimer;
+function toast(msg, isError = false) {
+  const t = $("#toast");
+  t.textContent = msg; t.classList.toggle("is-error", isError); t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, isError ? 5000 : 3200);
+}
+function showErr(sel, msg) { const el = $(sel); el.textContent = msg || ""; el.hidden = !msg; }
+function netMessage(err) {
+  if (err?.message === "forbidden" || /row-level security|order_not_found/i.test(err?.message || "")) return "Нет доступа к этой записи.";
+  return "Не удалось сохранить: нет связи с сервером. Данные в форме сохранены — попробуйте ещё раз.";
+}
+
+/* ───────────── Диалоги ───────────── */
+function openDialog(d) { d.showModal(); syncBackButton(); }
+function closeDialogs() { $$("dialog[open]").forEach((d) => d.close()); }
+function syncBackButton() {
+  if (!inTelegram) return;
+  const show = state.view === "client" || $$("dialog[open]").length > 0;
+  show ? tg.BackButton.show() : tg.BackButton.hide();
+}
+$$("dialog").forEach((d) => {
+  d.addEventListener("close", syncBackButton);
+  d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+});
+
+function setFieldError(form, name, sel, msg) {
+  const f = form.elements.namedItem(name);
+  msg ? f.setAttribute("aria-invalid", "true") : f.removeAttribute("aria-invalid");
+  showErr(sel, msg);
+}
+
+function openOrder(clientId) {
+  const form = $("#order-form");
+  if (!state.data.clients.length) { openClient({ thenOrder: true }); return; }
+  const keep = state.orderRequestId && form.dataset.dirty === "1";
+  if (!keep) {
+    form.reset(); state.orderRequestId = uuid(); form.dataset.dirty = "0";
+    const t = dayKey(); form.elements.due.value = addDays(t, 3); form.elements.payment.value = addDays(t, 5);
+  }
+  const sel = form.elements.client;
+  sel.innerHTML = state.data.clients.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + "</option>").join("") + '<option value="__new">+ Новый клиент…</option>';
+  sel.value = clientId || (state.view === "client" ? state.clientId : "") || sel.dataset.last || state.data.clients[0].id;
+  if (!sel.value) sel.value = state.data.clients[0].id;
+  ["title", "amount", "due", "payment"].forEach((n) => setFieldError(form, n, "#" + n + "-error", ""));
+  showErr("#client-error", ""); showErr("#order-error", "");
+  openDialog($("#order-dialog"));
+  setTimeout(() => form.elements.title.focus(), 60);
+}
+
+function openClient(opts = {}) {
+  const form = $("#client-form");
+  form.reset(); form.dataset.thenOrder = opts.thenOrder ? "1" : "";
+  setFieldError(form, "name", "#name-error", ""); showErr("#client-form-error", "");
+  openDialog($("#client-dialog"));
+  setTimeout(() => form.elements.name.focus(), 60);
+}
+
+function openConfirm(kind, orderId) {
+  const o = state.data.orders.find((x) => x.id === orderId);
+  if (!o) return;
+  if ((kind === "paid" && o.paid_at) || (kind === "delivered" && o.delivered_at)) return;
+  state.pending = { kind, orderId };
+  const c = clientById(o.client_id);
+  $("#confirm-title").textContent = kind === "paid" ? "Отметить оплату?" : "Работа сдана?";
+  $("#confirm-sub").textContent = kind === "paid" ? "Сумма будет считаться полученной целиком." : "Заказ уйдёт из списка «Сдать работу».";
+  $("#confirm-card").innerHTML = "<b>" + esc(o.title) + "</b><span>" + esc(c?.name || "") + " · " + money(o.amount) + "</span><span>" +
+    (kind === "paid" ? "Ожидалась " + shortDate(o.payment_date) : "Срок сдачи " + shortDate(o.due_date)) + "</span>";
+  $("#confirm-submit").textContent = kind === "paid" ? "Оплата получена" : "Да, сдана";
+  showErr("#confirm-error", "");
+  openDialog($("#confirm-dialog"));
+}
+
+/* ───────────── Действия ───────────── */
+async function withBusy(btn, label, fn) {
+  if (btn.disabled) return;
+  const old = btn.innerHTML; btn.disabled = true; btn.textContent = label;
+  try { return await fn(); } finally { btn.disabled = false; btn.innerHTML = old; }
+}
+async function reload() { state.data = await state.store.loadAll(state.user.id); }
+
+$("#order-form").addEventListener("input", (e) => { e.currentTarget.dataset.dirty = "1"; });
+$("#order-form").elements.client.addEventListener("change", (e) => {
+  if (e.target.value === "__new") { $("#order-dialog").close(); openClient({ thenOrder: true }); }
+  else e.target.dataset.last = e.target.value;
+});
+$("#order-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.currentTarget, f = form.elements, btn = $("#order-submit");
+  if (btn.disabled) return;
+  const title = f.title.value.trim();
+  const raw = f.amount.value.replace(/[\s ₽]/g, "").replace(",", ".");
+  const amount = Number(raw);
+  const errs = {
+    title: title ? "" : "Напишите, что нужно сделать.",
+    amount: raw === "" ? "Укажите сумму." : !Number.isInteger(amount) || amount < 1 || amount > 99999999 ? "Сумма — целое число от 1 до 99 999 999 ₽." : "",
+    due: f.due.value ? "" : "Выберите срок сдачи.",
+    payment: f.payment.value ? "" : "Выберите, когда ждёте оплату."
+  };
+  Object.entries(errs).forEach(([n, m]) => setFieldError(form, n, "#" + n + "-error", m));
+  const clientId = f.client.value;
+  showErr("#client-error", clientById(clientId) ? "" : "Выберите клиента.");
+  const first = Object.keys(errs).find((k) => errs[k]);
+  if (first || !clientById(clientId)) { (first ? f[first] : f.client).focus(); return; }
+  showErr("#order-error", "");
+  await withBusy(btn, "Сохраняем…", async () => {
+    try {
+      const row = await state.store.createOrder(state.user.id, { requestId: state.orderRequestId, clientId, title, amount, dueDate: f.due.value, paymentDate: f.payment.value, note: f.note.value.trim() });
+      await reload();
+      form.dataset.dirty = "0"; state.orderRequestId = null;
+      $("#order-dialog").close();
+      haptic("success");
+      go("client", { clientId: row.client_id });
+      toast("Заказ сохранён в карточке клиента");
+    } catch (err) {
+      showErr("#order-error", netMessage(err)); haptic("error");
+    }
+  });
+});
+
+$("#client-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.currentTarget, f = form.elements, btn = $("#client-submit");
+  if (btn.disabled) return;
+  const name = f.name.value.trim();
+  setFieldError(form, "name", "#name-error", name ? "" : "Введите имя клиента.");
+  if (!name) { f.name.focus(); return; }
+  showErr("#client-form-error", "");
+  await withBusy(btn, "Сохраняем…", async () => {
+    try {
+      const row = await state.store.createClient(state.user.id, { name, source: f.source.value, contact: f.contact.value.trim(), note: f.note.value.trim() });
+      await reload();
+      $("#client-dialog").close();
+      haptic("success");
+      if (form.dataset.thenOrder) { $("#order-form").elements.client.dataset.last = row.id; openOrder(row.id); }
+      else { go("client", { clientId: row.id }); toast("Клиент добавлен"); }
+    } catch (err) { showErr("#client-form-error", netMessage(err)); haptic("error"); }
+  });
+});
+
+$("#confirm-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $("#confirm-submit"), p = state.pending;
+  if (!p || btn.disabled) return;
+  await withBusy(btn, "Сохраняем…", async () => {
+    try {
+      await state.store.mark(state.user.id, p.orderId, p.kind);
+      await reload();
+      $("#confirm-dialog").close();
+      haptic("success");
+      render();
+      toast(p.kind === "paid" ? "Оплата отмечена" : "Работа отмечена сданной");
+    } catch (err) { showErr("#confirm-error", netMessage(err)); haptic("error"); }
+  });
+});
+$("#confirm-dialog").addEventListener("close", () => { state.pending = null; });
+
+async function seedDemo() {
+  if (state.data.orders.some((o) => o.is_demo)) { toast("Учебные данные уже добавлены"); return; }
+  try {
+    await state.store.seed(state.user.id, demoBundle());
+    await reload(); closeDialogs(); go("today"); toast("Добавлены учебные данные");
+  } catch (err) { toast(netMessage(err), true); }
+}
+
+function exportCsv() {
+  const m = computeMetrics(state.includeDemo);
+  const rows = [["created_at", "local_day", "type", "order_id", "order_title", "client", "is_demo"]].concat(
+    m.events.map((e) => [e.created_at, e.local_day, e.type, e.order_id || "", state.data.orders.find((o) => o.id === e.order_id)?.title || "", clientById(e.client_id)?.name || "", e.is_demo ? "1" : "0"]));
+  const csv = rows.map((r) => r.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
+  a.download = "events-" + dayKey() + ".csv"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function openMetric(id) {
+  const x = computeMetrics(state.includeDemo).list.find((m) => m.id === id);
+  if (!x) return;
+  $("#metric-title").textContent = x.title + ": " + x.value;
+  $("#metric-body").innerHTML = "<div><dt>Что измеряет</dt><dd>" + x.what + "</dd></div><div><dt>Как считается</dt><dd>" + x.how + "</dd></div><div><dt>Источник</dt><dd>" + x.src +
+    (state.includeDemo ? " Учебные записи учтены." : " Только записи с <code>is_demo = false</code>.") + '</dd></div><div><dt>Проверка в Supabase SQL</dt><dd><code>' + esc(x.sql) + "</code></dd></div>" +
+    '<div style="background:none;padding:0"><dt style="margin-bottom:6px">Исходные записи · ' + x.rows.length + '</dt><div class="recon">' +
+    (x.rows.length ? "<table><thead><tr>" + x.head.map((h) => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" + x.rows.map((r) => "<tr>" + r.map((c) => "<td>" + esc(c) + "</td>").join("") + "</tr>").join("") + "</tbody></table>" : '<p class="empty">Записей нет.</p>') +
+    "</div></div>";
+  openDialog($("#metric-dialog"));
+}
+
+/* ───────────── Тема ───────────── */
+function applyTheme() {
+  const choice = safeStorage("get", "fcrm-theme") || "auto";
+  const scheme = choice !== "auto" ? choice : inTelegram ? tg.colorScheme : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  document.documentElement.dataset.theme = scheme;
+  $$("[data-theme-choice]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themeChoice === choice)));
+  if (inTelegram) {
+    const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+    try { tg.setHeaderColor(bg); tg.setBackgroundColor(bg); tg.setBottomBarColor?.(getComputedStyle(document.documentElement).getPropertyValue("--nav").trim()); } catch {}
+  }
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
+
+/* ───────────── Обработчики ───────────── */
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button, [data-open-client]");
+  if (!b) return;
+  if (b.dataset.view) go(b.dataset.view);
+  if (b.dataset.openClient) go("client", { clientId: b.dataset.openClient });
+  if (b.dataset.pay) openConfirm("paid", b.dataset.pay);
+  if (b.dataset.deliver) openConfirm("delivered", b.dataset.deliver);
+  if (b.dataset.metric) openMetric(b.dataset.metric);
+  if (b.dataset.themeChoice) { safeStorage("set", "fcrm-theme", b.dataset.themeChoice); applyTheme(); }
+  if (b.dataset.demo) { $("#auth-email").value = b.dataset.demo + "@demo.crm"; $("#auth-password").value = "demo123"; $("#auth-form").requestSubmit(); }
+  switch (b.dataset.action) {
+    case "close": b.closest("dialog")?.close(); break;
+    case "back": go("clients"); break;
+    case "new-order": openOrder(); break;
+    case "new-client": openClient(); break;
+    case "seed": seedDemo(); break;
+    case "export": exportCsv(); break;
+    case "logout": logout(); break;
+    case "menu":
+      $("#menu-email").textContent = state.user?.email || "";
+      $("#menu-mode").textContent = state.store.mode === "demo" ? "Учебный режим: данные хранятся только в этом браузере. Для общей базы заполните CONFIG в index.html." : "Данные хранятся в Supabase. Доступ к строкам ограничен правилами RLS.";
+      $("#fail-toggle").checked = state.store.failWrites;
+      openDialog($("#menu-dialog")); break;
+  }
+});
+$("#client-search").addEventListener("input", (e) => { state.search = e.target.value; renderClients(); });
+$("#include-demo").addEventListener("change", (e) => { state.includeDemo = e.target.checked; safeStorage("set", "fcrm-include-demo", e.target.checked ? "1" : "0"); renderMetrics(); });
+$("#fail-toggle").addEventListener("change", (e) => { state.store.failWrites = e.target.checked; toast(e.target.checked ? "Сохранение будет падать с ошибкой" : "Сохранение снова работает"); });
+window.addEventListener("storage", async (e) => { if (e.key === "fcrm-demo-v2" && state.user && state.store.mode === "demo") { await reload(); render(); } });
+
+$("#auth-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = $("#auth-email").value, pw = $("#auth-password").value, btn = $("#auth-submit");
+  if (!email.trim() || !pw) { showErr("#auth-error", "Введите email и пароль."); return; }
+  showErr("#auth-error", "");
+  await withBusy(btn, "Входим…", async () => {
+    try { state.user = await state.store.signIn(email, pw); await enterApp(); }
+    catch (err) { showErr("#auth-error", err.message.startsWith("Не") ? err.message : "Не удалось войти. Проверьте связь и попробуйте снова."); }
+  });
+});
+
+async function logout() {
+  closeDialogs();
+  await state.store.signOut();
+  state.user = null; state.data = { clients: [], orders: [], events: [] };
+  showAuth();
+}
+
+/* ───────────── Запуск ───────────── */
+function showAuth() {
+  $("#loading").hidden = true; $("#app").hidden = true; $("#auth").hidden = false;
+  const demo = state.store.mode === "demo";
+  $("#demo-accounts").hidden = !demo;
+  $("#auth-mode-note").textContent = demo ? "Учебный режим · данные в этом браузере" : "Вход в учебный аккаунт команды";
+}
+async function enterApp() {
+  $("#loading").hidden = false; $("#auth").hidden = true;
+  try { await reload(); }
+  catch { $("#global-banner").hidden = false; $("#global-banner").textContent = "Не удалось загрузить данные. Проверьте подключение и обновите страницу."; }
+  state.store.logOpen(state.user.id).then(async () => { try { await reload(); if (state.view === "metrics") renderMetrics(); } catch {} });
+  const live = state.store.mode === "supabase";
+  $("#mode-badge").textContent = live ? "Supabase" : "Учебный режим";
+  $("#mode-badge").classList.toggle("live", live);
+  $("#fail-toggle-row").hidden = live;
+  $("#loading").hidden = true; $("#app").hidden = false;
+  const want = new URLSearchParams(location.search).get("view") || (inTelegram && tg.initDataUnsafe?.start_param === "metrics" ? "metrics" : "");
+  go(["today", "clients", "metrics"].includes(want) ? want : "today", { focus: false });
+}
+async function boot() {
+  state.includeDemo = safeStorage("get", "fcrm-include-demo") !== "0";
+  if (inTelegram) {
+    tg.ready(); tg.expand();
+    tg.onEvent("themeChanged", applyTheme);
+    tg.BackButton.onClick(() => { const open = $$("dialog[open]"); if (open.length) open[open.length - 1].close(); else if (state.view === "client") go("clients"); });
+  }
+  applyTheme();
+  const live = CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY;
+  state.store = live ? new SupaStore(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY) : new DemoStore();
+  try { await state.store.init(); }
+  catch { $("#loading").innerHTML = '<div class="banner error">Не удалось подключиться к базе. Проверьте интернет и обновите страницу.</div>'; return; }
+  state.user = await state.store.getUser();
+  state.user ? enterApp() : showAuth();
+}
+boot();
+})();
+</script>
+</body>
+</html>
