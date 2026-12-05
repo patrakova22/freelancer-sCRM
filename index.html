@@ -16,7 +16,9 @@
   --r-xl:28px;--r-lg:22px;--r-md:16px;--r-sm:12px;
   --pad:16px;
   --safe-top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px));
-  --safe-bottom:max(env(safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px));
+  --safe-bottom:max(env(safe-area-inset-bottom,0px),calc(var(--tg-safe-area-inset-bottom,0px) + var(--tg-content-safe-area-inset-bottom,0px)));
+  --safe-left:max(env(safe-area-inset-left,0px),calc(var(--tg-safe-area-inset-left,0px) + var(--tg-content-safe-area-inset-left,0px)));
+  --safe-right:max(env(safe-area-inset-right,0px),calc(var(--tg-safe-area-inset-right,0px) + var(--tg-content-safe-area-inset-right,0px)));
   --vh:var(--tg-viewport-stable-height,100dvh);
 }
 /* Светлая тема: референсы 1, 2, 4, 5 */
@@ -40,7 +42,7 @@
   --shadow:0 1px 2px rgba(17,20,24,.04),0 12px 32px -18px rgba(17,20,24,.22);
   --nav-shadow:0 18px 40px -16px rgba(17,20,24,.35);
 }
-/* Тёмная тема: референс 3 */
+/* Темная тема: референс 3 */
 [data-theme="dark"]{
   color-scheme:dark;
   --bg:#111315;--bg-glow:radial-gradient(120% 60% at 0% 0%,rgba(140,190,70,.16),transparent 60%),radial-gradient(90% 50% at 100% 30%,rgba(80,100,230,.14),transparent 65%);
@@ -72,8 +74,9 @@ h1,h2,h3,p{margin:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .ico{width:20px;height:20px;flex:none}
 
-.app{max-width:520px;margin:0 auto;padding:calc(12px + var(--safe-top)) var(--pad) calc(120px + var(--safe-bottom))}
+.app{width:100%;max-width:520px;margin:0 auto;padding:calc(12px + var(--safe-top)) calc(var(--pad) + var(--safe-right)) calc(108px + var(--safe-bottom)) calc(var(--pad) + var(--safe-left))}
 .view{display:grid;gap:12px;animation:rise .22s ease both}
+.view>*{min-width:0}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
@@ -267,7 +270,11 @@ h1,h2,h3,p{margin:0}
 .legend i{font-style:normal;display:inline-block;width:12px;height:12px;border-radius:4px;vertical-align:-2px;margin-right:6px}
 .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .metric{background:var(--surface);border-radius:var(--r-lg);padding:14px;text-align:left;display:grid;gap:8px;box-shadow:var(--shadow);align-content:start}
-.metric .m-h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800}
+.metric .m-h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;min-width:0}
+.metric .m-title{flex:1;min-width:0}
+.metric .m-info{width:20px;height:20px;color:var(--muted);flex:none}
+.metric:not(.wide) .m-h .chip-ico{display:none}
+.metric:active{background:var(--surface-2)}
 .metric .m-h .chip-ico{width:32px;height:32px}
 .metric .num{font-size:26px}
 .metric small{font-size:12px;font-weight:700;color:var(--muted)}
@@ -293,7 +300,7 @@ h1,h2,h3,p{margin:0}
 .ev time{font-size:12px;color:var(--faint);font-weight:700;white-space:nowrap}
 
 /* Навигация: референсы 1, 3, 5 */
-.dock{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:0 var(--pad) calc(12px + var(--safe-bottom));pointer-events:none}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:0 calc(var(--pad) + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(var(--pad) + var(--safe-left));pointer-events:none}
 .nav{max-width:420px;margin:0 auto;pointer-events:auto;display:grid;grid-template-columns:1fr 1fr 64px 1fr 1fr;align-items:center;gap:2px;background:var(--nav);border-radius:99px;padding:8px;box-shadow:var(--nav-shadow)}
 .nav button{display:grid;justify-items:center;gap:3px;padding:6px 0;border-radius:99px;color:var(--nav-icon);font-size:10.5px;font-weight:800}
 .nav button .ico{width:22px;height:22px}
@@ -320,6 +327,7 @@ dialog::backdrop{background:rgba(10,12,16,.45);backdrop-filter:blur(3px);-webkit
 .input::placeholder{color:var(--faint);font-weight:500}
 select.input{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 12px) 55%,calc(100% - 7px) 55%;background-size:5px 5px;background-repeat:no-repeat;padding-right:22px}
 textarea.input{min-height:60px;resize:vertical}
+#order-note{display:block;min-height:96px;line-height:1.5;padding:8px 0;text-align:left;cursor:text;caret-color:var(--text);border-radius:0}
 .field[data-invalid] label{color:var(--late)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .two .field{border-top:0!important}
@@ -467,18 +475,51 @@ textarea.input{min-height:60px;resize:vertical}
 .src-bar{display:flex;height:14px;border-radius:99px;overflow:hidden;gap:3px;margin-top:2px}
 .src-bar i{display:block;border-radius:99px;min-width:6px}
 .src-list{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:8px}
-.src-list li{display:grid;grid-template-columns:12px 1fr auto auto;gap:10px;align-items:center;font-size:13.5px;font-weight:700}
+.src-list li{display:grid;grid-template-columns:12px 1fr auto;gap:10px;align-items:center;font-size:13.5px;font-weight:700}
 .src-list .sw{width:12px;height:12px;border-radius:4px}
 .src-list .pc{font-weight:800}
 .src-list .sm{color:var(--muted);font-size:12.5px;min-width:78px;text-align:right}
 .metric .note-line{font-size:11.5px;font-weight:700;color:var(--faint)}
 .tax-reg{display:grid;gap:6px}
 .tax-reg select{background:var(--surface);border-radius:16px;padding:12px 14px;box-shadow:var(--shadow);font-weight:700;min-height:48px}
+
+/* Компактная сводка, подробности открываются по значку информации. */
+.metric .num{overflow-wrap:anywhere}
+.metric-help{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:var(--surface-2);color:var(--muted);flex:none}
+.event-summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;font-weight:800}
+.event-summary::-webkit-details-marker{display:none}
+.event-summary .more{margin-left:auto;font-size:12px;font-weight:700;color:var(--muted)}
+.event-summary .ico{transition:transform .15s}
+details[open]>.event-summary{margin-bottom:12px}
+details[open]>.event-summary .ico{transform:rotate(90deg)}
+.ev>div{min-width:0}
+.ev time{white-space:normal;text-align:right;max-width:88px}
+#view-today .tile .num{font-size:clamp(20px,5.5vw,26px);overflow-wrap:anywhere}
+#view-today .tile.big .num{font-size:clamp(24px,7vw,32px)}
+.compact-height #view-today{gap:10px}
+.compact-height #view-today .hero{padding:14px;gap:10px}
+.compact-height #view-today .hero h1{font-size:22px}
+.compact-height #view-today .hero-ring{width:72px;height:72px}
+.compact-height #view-today .hero-ring>span{width:56px;height:56px}
+.compact-height #view-today .hero-ring span span{width:auto;height:auto}
+.compact-height #view-today .tile{min-height:92px;gap:8px;padding:12px}
+.compact-height #view-today .tile.big{min-height:194px}
+.compact-height #view-today .card{padding:14px}
+@media (max-width:360px){
+  .metric{padding:12px;gap:7px}
+  .metric .m-h{gap:6px;font-size:12px;flex-wrap:wrap}
+  .metric .m-h .chip-ico{width:26px;height:26px}
+  .metric .m-info{width:18px;height:18px}
+  .metric .num{font-size:23px}
+  .o-top{flex-wrap:wrap}.o-main{flex-basis:50%}
+  .metric.wide .num{font-size:26px}
+}
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
+  <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z"/></symbol>
   <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.8a3.3 3.3 0 0 1 0 6.4M18 14.8c1.9.6 3.1 2.2 3.5 5.2"/></symbol>
   <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V13M10 20V6M15 20v-9M20 20V9"/></symbol>
@@ -584,16 +625,17 @@ textarea.input{min-height:60px;resize:vertical}
       <div class="title-row"><button class="round browser-only" type="button" data-view="today" aria-label="На главную"><svg class="ico"><use href="#i-left"/></svg></button><h1 id="h-metrics" tabindex="-1">Метрики</h1><button class="round" type="button" data-action="export" aria-label="Скачать журнал событий в CSV"><svg class="ico"><use href="#i-download"/></svg></button></div>
       <section class="card" aria-labelledby="h-money">
         <div class="card-h" style="margin-bottom:4px"><h2 id="h-money">Деньги недели</h2>
+          <button class="metric-help" type="button" data-metric="money" aria-label="Подробнее о деньгах недели" aria-haspopup="dialog" aria-controls="metric-dialog"><svg class="ico"><use href="#i-info"/></svg></button>
           <button class="arrow" type="button" data-mweek="-1" aria-label="Предыдущая неделя"><svg class="ico"><use href="#i-left"/></svg></button>
           <button class="arrow" type="button" data-mweek="1" aria-label="Следующая неделя"><svg class="ico"><use href="#i-right"/></svg></button></div>
         <p class="help" id="money-range"></p>
         <div id="money-chart"></div>
       </section>
       <div class="mgrid" id="metric-grid"></div>
-      <section class="card" aria-labelledby="h-events">
-        <div class="card-h"><h2 id="h-events">Журнал событий</h2><span class="more" id="events-count"></span></div>
+      <details class="card">
+        <summary class="event-summary">Журнал событий<span class="more" id="events-count"></span><svg class="ico" aria-hidden="true"><use href="#i-right"/></svg></summary>
         <div id="event-log"></div>
-      </section>
+      </details>
     </section>
   </main>
 
@@ -626,10 +668,10 @@ textarea.input{min-height:60px;resize:vertical}
     </div>
     <div class="group">
       <div class="field"><label for="order-due">Срок сдачи</label><input class="input" id="order-due" name="due" type="date" aria-describedby="due-error"><div class="quick" data-quick="due"></div><p class="err" id="due-error" hidden></p></div>
-      <div class="field"><label for="order-payment">Ждём оплату</label><input class="input" id="order-payment" name="payment" type="date" aria-describedby="payment-error"><div class="quick" data-quick="payment"></div><p class="err" id="payment-error" hidden></p></div>
+      <div class="field"><label for="order-payment">Ждем оплату</label><input class="input" id="order-payment" name="payment" type="date" aria-describedby="payment-error"><div class="quick" data-quick="payment"></div><p class="err" id="payment-error" hidden></p></div>
     </div>
     <div class="group">
-      <div class="field"><label for="order-note">Договорённости <span class="opt">· необязательно</span></label><textarea class="input" id="order-note" name="note" maxlength="500" placeholder="Этапы, правки, способ оплаты"></textarea>
+      <div class="field"><label for="order-note">Договоренности <span class="opt">необязательно</span></label><textarea class="input" id="order-note" name="note" maxlength="500" placeholder="Этапы, правки, способ оплаты"></textarea>
         <div class="att-list" id="form-atts" style="margin-top:8px"></div>
         <div class="att-add">
           <button class="btn" type="button" data-action="add-link"><svg class="ico"><use href="#i-link"/></svg>Ссылка</button>
@@ -649,6 +691,7 @@ textarea.input{min-height:60px;resize:vertical}
       <label class="check-row"><span>Оплата пришла<small id="paid-note"></small></span><input type="checkbox" id="order-paid" role="switch"></label>
     </div>
     <p class="form-error" id="order-error" role="alert" hidden></p>
+    <p class="help" id="order-draft-note" hidden></p>
     <button class="btn btn-ink btn-block tg-hide" type="submit" id="order-submit">Сохранить заказ</button>
   </form>
 </dialog>
@@ -666,11 +709,12 @@ textarea.input{min-height:60px;resize:vertical}
           <button type="button" data-kind="company">Компания или ИП</button>
         </div>
       </div>
-      <div class="field"><label for="client-source">Откуда пришёл</label><select class="input" id="client-source" name="source"><option value="exchange">Фриланс-биржа</option><option value="chat">Переписка в мессенджере</option><option value="referral">По рекомендации</option><option value="other">Другое</option></select></div>
-      <div class="field"><label for="client-contact">Контакт <span class="opt">· необязательно</span></label><input class="input" id="client-contact" name="contact" maxlength="120" autocomplete="off" placeholder="@username или профиль на бирже"></div>
-      <div class="field"><label for="client-note">Заметка <span class="opt">· необязательно</span></label><textarea class="input" id="client-note" name="note" maxlength="500"></textarea></div>
+      <div class="field"><label for="client-source">Откуда пришел</label><select class="input" id="client-source" name="source"><option value="exchange">Фриланс-биржа</option><option value="chat">Переписка в мессенджере</option><option value="referral">По рекомендации</option><option value="other">Другое</option></select></div>
+      <div class="field"><label for="client-contact">Контакт <span class="opt">необязательно</span></label><input class="input" id="client-contact" name="contact" maxlength="120" autocomplete="off" placeholder="@username или профиль на бирже"></div>
+      <div class="field"><label for="client-note">Заметка <span class="opt">необязательно</span></label><textarea class="input" id="client-note" name="note" maxlength="500"></textarea></div>
     </div>
     <p class="form-error" id="client-form-error" role="alert" hidden></p>
+    <p class="help" id="client-draft-note" hidden></p>
     <button class="btn btn-ink btn-block tg-hide" type="submit" id="client-submit">Сохранить клиента</button>
   </form>
 </dialog>
@@ -706,7 +750,7 @@ textarea.input{min-height:60px;resize:vertical}
     <div class="theme-seg" role="group" aria-label="Тема оформления">
       <button type="button" data-theme-choice="auto">Как в системе</button>
       <button type="button" data-theme-choice="light">Светлая</button>
-      <button type="button" data-theme-choice="dark">Тёмная</button>
+      <button type="button" data-theme-choice="dark">Темная</button>
     </div>
     <div class="tax-reg">
       <label class="help" for="tax-regime" style="padding-left:6px">Налоговый режим</label>
@@ -752,14 +796,14 @@ const WD = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
 const SOURCES = { exchange: "Биржа", chat: "Переписка", referral: "Рекомендация", other: "Другое" };
 const SOURCE_COLORS = { exchange: "var(--indigo)", chat: "var(--teal)", referral: "var(--lime-strong)", other: "var(--peri)" };
 const EVENT_LABELS = {
-  app_opened: "Открыл приложение", client_created: "Клиент добавлен", order_created: "Заказ создан", order_updated: "Заказ изменён",
+  app_opened: "Открыл приложение", client_created: "Клиент добавлен", order_created: "Заказ создан", order_updated: "Заказ изменен",
   order_started: "Договорились", order_delivered: "Работа сдана", delivery_unmarked: "Отметка о сдаче снята",
   payment_marked: "Оплата пришла", payment_unmarked: "Отметка об оплате снята"
 };
 const STAGES = [
   { id: "talk", title: "Переговоры", tone: "t-peri", dot: "var(--peri)" },
   { id: "work", title: "В работе", tone: "t-indigo", dot: "var(--indigo)" },
-  { id: "wait", title: "Ждём оплату", tone: "t-volt", dot: "var(--warn)" },
+  { id: "wait", title: "Ждем оплату", tone: "t-volt", dot: "var(--warn)" },
   { id: "done", title: "Завершено", tone: "t-teal", dot: "var(--paid)" }
 ];
 const TONES = ["t-indigo", "t-teal", "t-volt", "t-peri", "t-ink"];
@@ -796,7 +840,7 @@ function normalizeUrl(v) {
 }
 function linkName(url) { try { const u = new URL(url); return u.hostname.replace(/^www\./, "") + (u.pathname.length > 1 ? u.pathname.slice(0, 24) + (u.pathname.length > 24 ? "…" : "") : ""); } catch { return url; } }
 
-/* ───────────── Хранилище в браузере (без подключённой базы) ─────────────
+/* ───────────── Хранилище в браузере (без подключенной базы) ─────────────
    Повторяет правила базы: свои строки, заказ только к своему клиенту, без дублей. */
 class LocalStore {
   constructor() { this.key = "fcrm-local-v3"; this.mode = "local"; }
@@ -831,7 +875,9 @@ class LocalStore {
   }
   async createClient(uid, c) {
     const db = this.read();
-    const row = { id: uuid(), owner_id: uid, name: c.name, kind: c.kind, contact: c.contact || null, source: c.source, note: c.note || null, is_demo: false, created_at: new Date().toISOString() };
+    const id = c.requestId || uuid(), existing = db.clients.find((x) => x.id === id);
+    if (existing) { if (existing.owner_id !== uid) throw new Error("forbidden"); return existing; }
+    const row = { id, owner_id: uid, name: c.name, kind: c.kind, contact: c.contact || null, source: c.source, note: c.note || null, is_demo: false, created_at: new Date().toISOString() };
     db.clients.push(row);
     this.event(db, uid, { type: "client_created", client_id: row.id });
     this.write(db);
@@ -854,6 +900,7 @@ class LocalStore {
     const db = this.read();
     const o = db.orders.find((x) => x.id === id && x.owner_id === uid);
     if (!o || !db.clients.some((c) => c.id === p.clientId && c.owner_id === uid)) throw new Error("forbidden");
+    checkOrderStage(p.status, p.delivered, p.paid);
     const before = { status: o.status, delivered: Boolean(o.delivered_at), paid: Boolean(o.paid_at) }, now = new Date().toISOString(), day = dayKey();
     Object.assign(o, { client_id: p.clientId, title: p.title, amount: p.amount, due_date: p.dueDate, payment_date: p.paymentDate, note: p.note || null, status: p.status, attachments: p.attachments, updated_at: now });
     if (p.delivered && !o.delivered_at) { o.delivered_at = now; o.delivered_on = day; } else if (!p.delivered) { o.delivered_at = null; o.delivered_on = null; }
@@ -870,6 +917,9 @@ class LocalStore {
     const db = this.read();
     const o = db.orders.find((x) => x.id === id && x.owner_id === uid);
     if (!o) throw new Error("forbidden");
+    if (!["started", "delivered", "paid"].includes(kind)) throw new Error("unknown_kind");
+    if ((kind === "paid" && o.paid_at) || (kind === "delivered" && o.delivered_at) || (kind === "started" && !isTalk(o))) return o;
+    if (stageOf(o) !== { started: "talk", delivered: "work", paid: "wait" }[kind]) throw new Error("stage_conflict");
     const now = new Date().toISOString(), day = dayKey();
     let type = null;
     if (kind === "paid" && !o.paid_at) { o.paid_at = now; o.paid_on = day; type = "payment_marked"; }
@@ -915,8 +965,15 @@ class SupaStore {
     return { clients: this.check(c), orders: this.check(o), events: this.check(e) };
   }
   async createClient(uid, c) {
-    const row = this.check(await this.sb.from("clients").insert({ name: c.name, kind: c.kind, contact: c.contact || null, source: c.source, note: c.note || null }).select().single());
-    await this.sb.from("events").insert({ type: "client_created", client_id: row.id, local_day: dayKey() });
+    const id = c.requestId || uuid();
+    let row = this.check(await this.sb.from("clients").select("*").eq("id", id).maybeSingle());
+    if (!row) {
+      const result = await this.sb.from("clients").insert({ id, name: c.name, kind: c.kind, contact: c.contact || null, source: c.source, note: c.note || null }).select().single();
+      if (result.error?.code === "23505") row = this.check(await this.sb.from("clients").select("*").eq("id", id).single());
+      else row = this.check(result);
+    }
+    const event = await this.sb.from("events").insert({ id, type: "client_created", client_id: row.id, local_day: dayKey() });
+    if (event.error && event.error.code !== "23505") this.check(event);
     return row;
   }
   async createOrder(uid, o) {
@@ -924,6 +981,7 @@ class SupaStore {
       p_due_date: o.dueDate, p_payment_date: o.paymentDate, p_note: o.note || "", p_status: o.status, p_attachments: o.attachments, p_local_day: dayKey() }));
   }
   async updateOrder(uid, id, p) {
+    checkOrderStage(p.status, p.delivered, p.paid);
     return this.check(await this.sb.rpc("update_order", { p_order_id: id, p_client_id: p.clientId, p_title: p.title, p_amount: p.amount, p_due_date: p.dueDate,
       p_payment_date: p.paymentDate, p_note: p.note || "", p_status: p.status, p_attachments: p.attachments, p_delivered: p.delivered, p_paid: p.paid, p_local_day: dayKey() }));
   }
@@ -957,7 +1015,10 @@ const state = {
 
 const clientById = (id) => state.data.clients.find((c) => c.id === id);
 const orderById = (id) => state.data.orders.find((o) => o.id === id);
-const isTalk = (o) => o.status === "negotiation";
+const isTalk = (o) => o.status === "negotiation" && !o.delivered_at && !o.paid_at;
+function checkOrderStage(status, delivered, paid) {
+  if (status === "negotiation" && (delivered || paid)) throw new Error("stage_conflict");
+}
 function orderStatus(o, today) {
   const paid = Boolean(o.paid_at), delivered = Boolean(o.delivered_at), live = !isTalk(o);
   return { paid, delivered, live, payLate: live && !paid && o.payment_date < today, payToday: live && !paid && o.payment_date === today,
@@ -969,6 +1030,7 @@ function stageOf(o) {
   if (o.delivered_at) return "wait";
   return "work";
 }
+function stageTitle(o) { return STAGES.find((s) => s.id === stageOf(o)).title; }
 function displayName() {
   const n = inTelegram ? tg.initDataUnsafe?.user?.first_name : "";
   if (n) return n;
@@ -1023,7 +1085,7 @@ function computeMetrics() {
       head: ["Заказ", "Клиент", "Сумма", "Ждали"], rows: late.map((o) => [o.title, nameOf(o), money(o.amount), shortDate(o.payment_date)]) },
     { id: "delivered", title: "Сдано в срок", value: pct(onTime.length, delivered.length), hint: onTime.length + " из " + delivered.length + " " + plural(delivered.length, "работы", "работ", "работ"),
       what: "Какая доля сданных работ отмечена сданной не позже срока.",
-      how: "Сданные заказы, где дата отметки ≤ срока сдачи, делённые на все сданные заказы.",
+      how: "Сданные заказы, где дата отметки ≤ срока сдачи, деленные на все сданные заказы.",
       src: "Таблица <code>orders</code>: <code>delivered_on</code>, <code>due_date</code>.",
       head: ["Заказ", "Срок", "Сдано"], rows: delivered.map((o) => [o.title, shortDate(o.due_date), shortDate(o.delivered_on)]) },
     { id: "days", title: "Активных дней", value: days.length, hint: "дней с действиями в CRM",
@@ -1032,14 +1094,14 @@ function computeMetrics() {
       head: ["День", "Событий"], rows: days.slice(-14).reverse().map((d) => [shortDate(d), String(events.filter((e) => e.local_day === d).length)]) }
   ];
   if (regime !== "none") list.push({ id: "tax", title: "Налог за " + monthName(m0), value: money(tax), hint: "заплатить до " + deadline,
-    note: regimeText + " · предварительный расчёт",
-    what: "Сколько налога придётся заплатить с денег, отмеченных полученными в этом месяце. Сейчас это расчёт по ставкам; позже — сверка с приложением «Мой налог».",
+    note: regimeText + " · предварительный расчет",
+    what: "Сколько налога придется заплатить с денег, отмеченных полученными в этом месяце. Сейчас это расчет по ставкам; позже — сверка с приложением «Мой налог».",
     how: regime === "usn6" ? "6% от суммы каждого заказа, оплата которого отмечена в текущем месяце." : "4% от оплат физлиц и 6% от оплат компаний и ИП (тип плательщика — в карточке клиента), по заказам, оплата которых отмечена в текущем месяце. Налоговый вычет не учитывается.",
     src: "Таблицы <code>orders</code> (<code>paid_on</code>, <code>amount</code>) и <code>clients</code> (<code>kind</code>). Режим — в профиле.",
     head: ["Заказ", "Клиент", "Сумма", "Ставка", "Налог"], rows: paidNow.map((o) => [o.title, nameOf(o), money(o.amount), Math.round(taxRate(o) * 100) + "%", money(o.amount * taxRate(o))]) });
   list.push({ id: "sources", title: "Откуда заказы", wide: true, bySrc, total: orders.length,
     what: "Какая доля заказов пришла с каждого канала: биржи, переписки, рекомендаций.",
-    how: "Число заказов клиентов с этим источником, делённое на все заказы. Рядом — сумма этих заказов.",
+    how: "Число заказов клиентов с этим источником, деленное на все заказы. Рядом — сумма этих заказов.",
     src: "Таблицы <code>orders</code> и <code>clients</code> (поле <code>source</code>).",
     head: ["Источник", "Заказов", "Доля", "Сумма"], rows: bySrc.map((x) => [SOURCES[x.k], String(x.n), pct(x.n, orders.length), money(x.sum)]) });
   return { today, list, events };
@@ -1065,24 +1127,24 @@ const TG = {
 /* ───────────── Карточки заказа ───────────── */
 function statusTags(o, today) {
   const s = orderStatus(o, today), t = [];
-  if (isTalk(o)) t.push('<span class="tag talk">Переговоры</span>');
   if (s.delivered) t.push('<span class="tag paid">' + svg("i-check") + "Сдано " + shortDate(o.delivered_on) + "</span>");
-  else if (s.dueLate) t.push('<span class="tag late">Срок сдачи прошёл · ' + shortDate(o.due_date) + "</span>");
+  else if (s.dueLate) t.push('<span class="tag late">Срок сдачи прошел · ' + shortDate(o.due_date) + "</span>");
   else if (s.dueToday) t.push('<span class="tag warn">Сдать сегодня</span>');
   else t.push('<span class="tag due">Сдать до ' + shortDate(o.due_date) + "</span>");
   if (s.paid) t.push('<span class="tag paid">' + svg("i-check") + "Оплачено " + shortDate(o.paid_on) + "</span>");
   else if (s.payLate) t.push('<span class="tag late">Оплату ждали ' + relDay(o.payment_date, today) + "</span>");
   else if (s.payToday) t.push('<span class="tag warn">Оплата ожидается сегодня</span>');
-  else t.push('<span class="tag">Оплата к ' + shortDate(o.payment_date) + "</span>");
+  else t.push('<span class="tag warn">Оплата ожидается ' + shortDate(o.payment_date) + "</span>");
+  if (s.paid && !s.delivered) t.push('<span class="tag paid">Предоплата</span>');
   return t.join("");
 }
-function askButtons(o, only) {
-  const b = [];
+function askButtons(o) {
   const ask = (data, text, cls = "") => '<button class="ask ' + cls + '" type="button" ' + data + '="' + esc(o.id) + '"><span class="q" aria-hidden="true">?</span>' + text + "</button>";
-  if (isTalk(o)) { if (!only || only === "start") b.push(ask("data-start", "Договорились?")); return b.join(""); }
-  if (!o.delivered_at && (!only || only === "deliver")) b.push(ask("data-deliver", "Работа сдана?"));
-  if (!o.paid_at && (!only || only === "pay")) b.push(ask("data-pay", "Оплата пришла?", "money"));
-  return b.join("");
+  const stage = stageOf(o);
+  if (stage === "talk") return ask("data-start", "Договорились?");
+  if (stage === "work") return ask("data-deliver", "Работа сдана?");
+  if (stage === "wait") return ask("data-pay", "Оплата пришла?", "money");
+  return "";
 }
 function attChips(o, removable) {
   const atts = o.attachments || [];
@@ -1095,7 +1157,7 @@ function attChips(o, removable) {
 function orderCard(o, today, opts = {}) {
   const c = clientById(o.client_id), asks = askButtons(o, opts.only);
   return '<article class="order' + (opts.ink ? " ink" : "") + '">' +
-    '<div class="o-top"><div class="o-main">' + (opts.kind ? '<p class="o-kind">' + opts.kind + "</p>" : "") +
+    '<div class="o-top"><div class="o-main"><p class="o-kind">' + stageTitle(o) + "</p>" +
     '<h3 class="o-title">' + esc(o.title) + "</h3>" +
     (opts.showClient && c ? '<p class="o-sub"><button type="button" data-open-client="' + esc(c.id) + '">' + esc(c.name) + "</button></p>" : "") +
     '</div><span class="o-amt">' + money(o.amount) + '</span><button class="edit-btn" type="button" data-edit="' + esc(o.id) + '" aria-label="Изменить заказ «' + esc(o.title) + '»">' + svg("i-edit") + "</button></div>" +
@@ -1131,13 +1193,13 @@ function renderToday() {
     '<button class="tile big t-indigo" type="button" data-scroll="late-card" aria-label="Просрочено ' + money(lateSum) + ', показать заказы"><span class="t-top"><span class="dot">' + svg("i-clock") + "</span>Просрочено</span>" +
       '<span><span class="num">' + moneyHtml(lateSum) + "</span><small>" + payLate.length + " " + plural(payLate.length, "оплата не пришла", "оплаты не пришли", "оплат не пришло") + "</small></span>" +
       '<span class="tile-cta" aria-hidden="true">' + svg("i-arrow") + '</span><svg class="wave" aria-hidden="true"><use href="#i-wave"/></svg></button>' +
-    '<div class="tile t-teal"><span class="t-top"><span class="dot">' + svg("i-coin") + '</span>Ждём за неделю</span><span><span class="num">' + moneyHtml(soonSum) + "</span><small>" + soon.length + " " + plural(soon.length, "оплата", "оплаты", "оплат") + "</small></span></div>" +
+    '<div class="tile t-teal"><span class="t-top"><span class="dot">' + svg("i-coin") + '</span>Ждем за неделю</span><span><span class="num">' + moneyHtml(soonSum) + "</span><small>" + soon.length + " " + plural(soon.length, "оплата", "оплаты", "оплат") + "</small></span></div>" +
     '<div class="tile t-volt"><span class="t-top"><span class="dot">' + svg("i-box") + '</span>Сдать работу</span><span><span class="num">' + due.length + "</span><small>" + (due.some((o) => o.due_date < today) ? "есть просроченные" : "сегодня") + "</small></span></div>";
 
   const empty = $("#today-empty");
   empty.hidden = all.length > 0;
   if (!all.length) empty.innerHTML = '<section class="card"><div class="empty-day"><span class="chip-ico lime" style="width:52px;height:52px">' + svg("i-box") +
-    "</span><b>Добавьте первый заказ</b><span>Укажите клиента, сумму, срок сдачи и когда ждёте оплату — здесь появятся дела на сегодня и ожидаемые деньги.</span>" +
+    "</span><b>Добавьте первый заказ</b><span>Укажите клиента, сумму, срок сдачи и когда ждете оплату — здесь появятся дела на сегодня и ожидаемые деньги.</span>" +
     '<div class="o-row" style="justify-content:center;margin-top:6px"><button class="btn btn-ink btn-sm" type="button" data-action="new-order">' + svg("i-plus") + "Новый заказ</button></div></div></section>";
 
   const lc = $("#late-card");
@@ -1165,15 +1227,14 @@ function renderWeek() {
 function renderAgenda() {
   const today = dayKey(), d = state.selectedDay, live = state.data.orders.filter((o) => !isTalk(o)), items = [];
   live.forEach((o) => {
-    if (o.due_date === d) items.push({ o, kind: "deliver", done: Boolean(o.delivered_at) });
-    if (o.payment_date === d) items.push({ o, kind: "pay", done: Boolean(o.paid_at) });
+    if ([o.due_date, o.payment_date, o.delivered_on, o.paid_on].includes(d)) items.push({ o, done: stageOf(o) === "done" });
   });
-  items.sort((a, b) => a.done - b.done || (a.kind === "pay" ? -1 : 1));
+  items.sort((a, b) => a.done - b.done || a.o.title.localeCompare(b.o.title, "ru"));
   const label = relDay(d, today);
   if (!items.length) { $("#agenda").innerHTML = '<div class="empty-day"><b>' + label[0].toUpperCase() + label.slice(1) + ": свободно</b><span>Нет сроков сдачи и ожидаемых оплат.</span></div>"; return; }
-  $("#agenda").innerHTML = '<ol class="timeline" aria-label="Дела на ' + shortDate(d) + '">' + items.map(({ o, kind, done }) => {
+  $("#agenda").innerHTML = '<ol class="timeline" aria-label="Дела на ' + shortDate(d) + '">' + items.map(({ o, done }) => {
     const dot = done ? '<span class="tl-dot done">' + svg("i-check") + "</span>" : '<span class="tl-dot' + (d < today ? " late" : d === today ? " now" : "") + '"></span>';
-    return '<li class="tl">' + dot + orderCard(o, today, { showClient: true, only: kind, noAsk: done, kind: kind === "pay" ? "Ждём оплату" : "Сдать работу" }) + "</li>";
+    return '<li class="tl">' + dot + orderCard(o, today, { showClient: true }) + "</li>";
   }).join("") + "</ol>";
 }
 
@@ -1196,17 +1257,10 @@ function renderFunnel() {
   const lanes = STAGES.map((s) => {
     const os = groups[s.id];
     const cards = os.map((o) => {
-      const c = clientById(o.client_id), st = orderStatus(o, today);
-      let tag;
-      if (s.id === "talk") tag = '<span class="tag due">Сдать до ' + shortDate(o.due_date) + "</span>";
-      else if (s.id === "work") tag = st.dueLate ? '<span class="tag late">Срок прошёл · ' + shortDate(o.due_date) + "</span>" : st.dueToday ? '<span class="tag warn">Сдать сегодня</span>' : '<span class="tag due">Сдать до ' + shortDate(o.due_date) + "</span>";
-      else if (s.id === "wait") tag = st.payLate ? '<span class="tag late">Просрочено · ждали ' + relDay(o.payment_date, today) + "</span>" : st.payToday ? '<span class="tag warn">Оплата сегодня</span>' : '<span class="tag">Оплата к ' + shortDate(o.payment_date) + "</span>";
-      else tag = '<span class="tag paid">' + svg("i-check") + "Оплачено " + shortDate(o.paid_on) + "</span>";
-      const extra = s.id === "work" && o.paid_at ? '<span class="tag paid">' + svg("i-check") + "Предоплата</span>" : "";
-      const only = s.id === "talk" ? "start" : s.id === "work" ? "deliver" : s.id === "wait" ? "pay" : "none";
+      const c = clientById(o.client_id);
       return '<article class="fc s-' + s.id + '"><div class="who"><span class="mini ' + toneFor(o.client_id) + '" aria-hidden="true">' + esc(initials(c?.name || "?")) + '</span><button type="button" data-open-client="' + esc(o.client_id) + '">' + esc(c?.name || "—") + "</button></div>" +
-        '<p class="what">' + esc(o.title) + '</p><span class="amt">' + money(o.amount) + '</span><div class="row">' + tag + extra + "</div>" +
-        '<div class="row">' + askButtons(o, only) + '<button class="edit-btn" type="button" data-edit="' + esc(o.id) + '" aria-label="Изменить заказ «' + esc(o.title) + '»" style="margin-left:auto">' + svg("i-edit") + "</button></div></article>";
+        '<p class="what">' + esc(o.title) + '</p><span class="amt">' + money(o.amount) + '</span><div class="row">' + statusTags(o, today) + "</div>" +
+        '<div class="row">' + askButtons(o) + '<button class="edit-btn" type="button" data-edit="' + esc(o.id) + '" aria-label="Изменить заказ «' + esc(o.title) + '»" style="margin-left:auto">' + svg("i-edit") + "</button></div></article>";
     }).join("");
     return '<section class="card stage" id="stage-' + s.id + '" aria-labelledby="h-stage-' + s.id + '"><div class="stage-h"><span class="sdot" style="background:' + s.dot + '"></span><h2 id="h-stage-' + s.id + '">' + s.title + '</h2><span class="sum">' + money(sum(os)) + '</span><span class="cnt">' + os.length + "</span></div>" +
       '<div class="lane">' + (cards || '<p class="lane-empty">Здесь пока никого.</p>') + "</div></section>";
@@ -1224,7 +1278,7 @@ function renderClientList() {
     return '<button class="cl ' + toneFor(c.id) + '" type="button" data-open-client="' + esc(c.id) + '"><span class="cl-top"><span class="ava">' + esc(initials(c.name)) + '</span><span class="go">' + svg("i-arrow") + "</span></span>" +
       (late ? '<span class="late-badge">' + late + " просроч.</span>" : "") +
       "<span><b>" + esc(c.name) + '</b><span class="meta" style="display:block">' + esc(SOURCES[c.source] || "") + " · " + active + " " + plural(active, "активный", "активных", "активных") + "</span></span>" +
-      '<span class="money">' + (waiting ? "Ждём<b>" + money(waiting) + "</b>" : os.length ? "<b>Всё оплачено</b>" : "<b>Нет заказов</b>") + "</span></button>";
+      '<span class="money">' + (waiting ? "Ждем<b>" + money(waiting) + "</b>" : os.length ? "<b>Все оплачено</b>" : "<b>Нет заказов</b>") + "</span></button>";
   });
   if (!q) cards.push('<button class="cl cl-add" type="button" data-action="new-client"><span class="chip-ico lime">' + svg("i-plus") + "</span>Новый клиент</button>");
   $("#client-list").innerHTML = cards.length ? cards.join("") : '<p class="empty">Никого не нашли.</p>';
@@ -1245,17 +1299,21 @@ function renderClient() {
   $("#client-hero").innerHTML = '<section class="c-hero ' + toneFor(c.id) + '"><div class="row1"><span class="ava">' + esc(initials(c.name)) + '</span><div style="min-width:0"><h1 id="h-client" tabindex="-1">' + esc(c.name) + "</h1><p>" +
     esc(SOURCES[c.source] || "") + " · " + (c.kind === "company" ? "компания или ИП" : "физлицо") + (c.contact ? " · " + esc(c.contact) : "") + "</p></div></div>" +
     (c.note ? '<p class="note">' + esc(c.note) + "</p>" : "") +
-    '<dl class="c-stats"><div><dt>Заказов</dt><dd>' + os.length + "</dd></div><div><dt>Получено</dt><dd>" + money(paid) + "</dd></div><div><dt>Ждём</dt><dd>" + money(waiting) + "</dd></div></dl></section>";
+    '<dl class="c-stats"><div><dt>Заказов</dt><dd>' + os.length + "</dd></div><div><dt>Получено</dt><dd>" + money(paid) + "</dd></div><div><dt>Ждем</dt><dd>" + money(waiting) + "</dd></div></dl></section>";
   $("#client-orders").innerHTML = os.length ? os.map((o) => orderCard(o, today, { note: true })).join("") : '<p class="empty">У клиента пока нет заказов.</p>';
 }
 
 /* ───────────── Метрики ───────────── */
-function renderMoneyChart() {
-  const today = dayKey(), ws = state.moneyWeek, live = state.data.orders.filter((o) => !isTalk(o));
+function moneyWeekData() {
+  const ws = state.moneyWeek, live = state.data.orders.filter((o) => !isTalk(o));
   const days = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
   const cols = days.map((d) => { const os = live.filter((o) => o.payment_date === d); return { d, e: os.reduce((s, o) => s + o.amount, 0), g: os.filter((o) => o.paid_at).reduce((s, o) => s + o.amount, 0) }; });
   const max = Math.max(1, ...cols.map((c) => c.e)), E = cols.reduce((s, c) => s + c.e, 0), G = cols.reduce((s, c) => s + c.g, 0);
-  $("#money-range").textContent = shortDate(days[0]) + " — " + shortDate(days[6]) + " · по ожидаемой дате оплаты";
+  return { days, cols, max, E, G };
+}
+function renderMoneyChart() {
+  const today = dayKey(), { days, cols, max, E, G } = moneyWeekData();
+  $("#money-range").textContent = shortDate(days[0]) + " – " + shortDate(days[6]);
   $("#money-chart").innerHTML = '<div class="big-stat" style="margin-top:12px"><span class="num">' + moneyHtml(G) + '</span><span class="target">ожидали: <b>' + money(E) + "</b></span></div>" +
     '<div class="chart" role="img" aria-label="Получено ' + money(G) + " из " + money(E) + '">' + cols.map((c, i) =>
       '<div class="col' + (c.d === today ? " is-today" : "") + '"><span class="pct">' + (c.e ? Math.round((100 * c.g) / c.e) + "%" : "") + '</span><span class="bars"><span class="exp" style="height:' + (c.e ? Math.max(6, (100 * c.e) / max) : 4) + '%"></span><span class="got" style="height:' + (c.g ? Math.max(6, (100 * c.g) / max) : 0) + '%"></span></span><span class="lbl">' + WD[i] + "</span></div>").join("") + "</div>" +
@@ -1266,16 +1324,17 @@ function renderMetrics() {
   const m = computeMetrics();
   const icons = { orders: ["i-box", "lime"], late: ["i-clock", "late"], delivered: ["i-check", "paid"], days: ["i-cal", "lime"], tax: ["i-receipt", "warn"], sources: ["i-funnel", "lime"] };
   $("#metric-grid").innerHTML = m.list.map((x) => {
-    const [ic, tone] = icons[x.id], head = '<span class="m-h"><span class="chip-ico ' + tone + '">' + svg(ic) + "</span>" + x.title + "</span>";
+    const [ic, tone] = icons[x.id], head = '<span class="m-h"><span class="chip-ico ' + tone + '">' + svg(ic) + '</span><span class="m-title">' + x.title + '</span>' + svg("i-info", "ico m-info") + '</span>';
+    const attrs = '" aria-label="' + esc(x.title + ": подробнее") + '" aria-haspopup="dialog" aria-controls="metric-dialog">';
     if (x.id === "sources") {
       const nonzero = x.bySrc.filter((s) => s.n);
-      return '<button class="metric wide" type="button" data-metric="sources">' + head +
+      return '<button class="metric wide" type="button" data-metric="sources' + attrs + head +
         (x.total ? '<span class="src-bar" aria-hidden="true">' + nonzero.map((s) => '<i style="flex:' + s.n + ";background:" + SOURCE_COLORS[s.k] + '"></i>').join("") + "</span>" : "") +
-        '<ul class="src-list">' + x.bySrc.map((s) => '<li><span class="sw" style="background:' + SOURCE_COLORS[s.k] + '"></span><span>' + SOURCES[s.k] + '</span><span class="pc">' + (x.total ? Math.round((100 * s.n) / x.total) + "%" : "—") + '</span><span class="sm">' + s.n + " · " + money(s.sum) + "</span></li>").join("") + "</ul></button>";
+        '<ul class="src-list">' + x.bySrc.map((s) => '<li><span class="sw" style="background:' + SOURCE_COLORS[s.k] + '"></span><span>' + SOURCES[s.k] + '</span><span class="pc">' + (x.total ? Math.round((100 * s.n) / x.total) + "%" : "—") + '</span></li>').join("") + "</ul></button>";
     }
-    return '<button class="metric' + (x.wide ? " wide" : "") + '" type="button" data-metric="' + x.id + '">' + head + '<span class="num">' + x.value + "</span>" +
+    return '<button class="metric' + (x.wide ? " wide" : "") + '" type="button" data-metric="' + x.id + attrs + head + '<span class="num">' + x.value + "</span>" +
       (x.growth ? '<span class="growth">' + x.growth.map(([t, up]) => '<span class="' + (up ? "" : "flat") + '">' + t + "</span>").join("") + "</span>" : "") +
-      (x.hint ? "<small>" + esc(x.hint) + "</small>" : "") + (x.note ? '<span class="note-line">' + esc(x.note) + "</span>" : "") + "</button>";
+      (x.id === "late" ? "<small>" + esc(x.hint) + "</small>" : "") + "</button>";
   }).join("");
   const evs = [...m.events].sort((a, b) => b.created_at.localeCompare(a.created_at));
   $("#events-count").textContent = evs.length + " " + plural(evs.length, "событие", "события", "событий");
@@ -1319,9 +1378,10 @@ function toast(msg, isError = false) {
 function showErr(sel, msg) { const el = $(sel); el.textContent = msg || ""; el.hidden = !msg; }
 function netMessage(err) {
   const m = err?.message || "";
+  if (m === "stage_conflict") return "Этап не соответствует отметкам сдачи и оплаты. Проверьте заказ.";
   if (m === "forbidden" || /row-level security|order_not_found/i.test(m)) return "Нет доступа к этой записи.";
   if (m === "quota") return "Не хватает места в браузере. Уберите крупные файлы или добавьте их ссылкой.";
-  return "Не удалось сохранить: нет связи с сервером. Данные в форме сохранены — попробуйте ещё раз.";
+  return "Не удалось сохранить: нет связи с сервером. Данные в форме сохранены — попробуйте еще раз.";
 }
 
 /* ───────────── Листы ───────────── */
@@ -1356,30 +1416,65 @@ function quickDates(field) {
 }
 
 /* ── Форма заказа: создание и редактирование ── */
+function draftKey(kind) { return "fcrm-draft-" + kind + "-" + state.user.id; }
+function readDraft(kind) {
+  try { const draft = JSON.parse(safeStorage("get", draftKey(kind))); return draft?.version === 1 ? draft : null; } catch { return null; }
+}
+function clearDraft(kind) { try { localStorage.removeItem(draftKey(kind)); } catch {} }
+function writeDraft(kind, data) {
+  if (!state.user) return;
+  const result = safeStorage("set", draftKey(kind), JSON.stringify({ version: 1, ...data }));
+  const note = $("#" + kind + "-draft-note");
+  if (result === null) { note.textContent = "Не удалось сохранить черновик на устройстве. Сохраните форму перед закрытием."; note.hidden = false; }
+}
+function saveOrderDraft() {
+  if (!state.user || state.form?.mode !== "create" || !state.form.dirty) return;
+  const f = $("#order-form").elements, atts = state.form.attachments;
+  const fields = Object.fromEntries(["title", "amount", "due", "payment", "note"].map((k) => [k, f[k].value]));
+  writeDraft("order", { ...fields, requestId: state.form.requestId, clientId: f.client.value, status: state.form.status,
+    attachments: atts.filter((a) => !a.file), pendingFiles: [...new Set([...(state.form.pendingFiles || []), ...atts.filter((a) => a.file).map((a) => a.name)])] });
+}
+function saveClientDraft() {
+  const form = $("#client-form"), f = form.elements;
+  if (!state.user || !$("#client-dialog").open) return;
+  writeDraft("client", { requestId: form.dataset.requestId, kind: form.dataset.kind,
+    ...Object.fromEntries(["name", "source", "contact", "note"].map((k) => [k, f[k].value])) });
+}
 function renderFormAtts() {
   const f = state.form;
   $("#form-atts").innerHTML = f.attachments.length ? attChips({ attachments: f.attachments }, true).replace(/^<div class="att-list">|<\/div>$/g, "") : "";
 }
-function setStage(v) { state.form.status = v; $$("[data-stage]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.stage === v))); }
+function setStage(v) {
+  if (v === "negotiation" && state.form?.mode === "edit" && ($("#order-delivered").checked || $("#order-paid").checked)) {
+    showErr("#order-error", "Нельзя вернуть заказ в переговоры, пока отмечены сдача или оплата."); return;
+  }
+  state.form.status = v;
+  $$("[data-stage]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.stage === v)));
+}
 function openOrder(opts = {}) {
   const form = $("#order-form"), edit = opts.orderId ? orderById(opts.orderId) : null;
   if (!state.data.clients.length) { openClient({ thenOrder: true }); return; }
   const keep = !edit && state.form?.mode === "create" && state.form.dirty;
+  const draft = !edit && !keep ? readDraft("order") : null;
   if (!keep) {
     form.reset();
     const t = dayKey();
     state.form = edit
-      ? { mode: "edit", orderId: edit.id, requestId: edit.request_id, attachments: [...(edit.attachments || [])], status: edit.status, dirty: false }
+      ? { mode: "edit", orderId: edit.id, requestId: edit.request_id, attachments: [...(edit.attachments || [])], status: isTalk(edit) ? "negotiation" : "active", dirty: false }
       : { mode: "create", orderId: null, requestId: uuid(), attachments: [], status: "active", dirty: false };
     if (edit) {
       form.elements.title.value = edit.title; form.elements.amount.value = rub.format(edit.amount);
       form.elements.due.value = edit.due_date; form.elements.payment.value = edit.payment_date; form.elements.note.value = edit.note || "";
       $("#order-delivered").checked = Boolean(edit.delivered_at); $("#order-paid").checked = Boolean(edit.paid_at);
-      $("#delivered-note").textContent = edit.delivered_on ? "Отмечено " + shortDate(edit.delivered_on) : "Ещё не отмечено";
-      $("#paid-note").textContent = edit.paid_on ? "Отмечено " + shortDate(edit.paid_on) : "Ещё не отмечено";
+      $("#delivered-note").textContent = edit.delivered_on ? "Отмечено " + shortDate(edit.delivered_on) : "Еще не отмечено";
+      $("#paid-note").textContent = edit.paid_on ? "Отмечено " + shortDate(edit.paid_on) : "Еще не отмечено";
     } else {
       const base = state.view === "today" && state.selectedDay > t ? state.selectedDay : addDays(t, 3);
       form.elements.due.value = base; form.elements.payment.value = addDays(base, 2);
+      if (draft) {
+        ["title", "amount", "due", "payment", "note"].forEach((k) => { if (typeof draft[k] === "string") form.elements[k].value = draft[k]; });
+        Object.assign(state.form, { requestId: draft.requestId || state.form.requestId, status: draft.status === "negotiation" ? "negotiation" : "active", attachments: draft.attachments || [], pendingFiles: draft.pendingFiles || [], dirty: true });
+      }
     }
   }
   $("#order-dialog-title").textContent = state.form.mode === "edit" ? "Изменить заказ" : "Новый заказ";
@@ -1389,17 +1484,20 @@ function openOrder(opts = {}) {
   $$("[data-quick]", form).forEach((q) => { q.innerHTML = quickDates(q.dataset.quick); });
   const sel = form.elements.client;
   sel.innerHTML = state.data.clients.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + "</option>").join("") + '<option value="__new">+ Новый клиент…</option>';
-  sel.value = edit ? edit.client_id : opts.clientId || (state.view === "client" ? state.clientId : "") || sel.dataset.last || state.data.clients[0].id;
+  sel.value = edit ? edit.client_id : opts.clientId || draft?.clientId || (state.view === "client" ? state.clientId : "") || sel.dataset.last || state.data.clients[0].id;
   if (!sel.value) sel.value = state.data.clients[0].id;
   ["title", "amount", "due", "payment"].forEach((n) => setFieldError(form, n, "#" + n + "-error", ""));
   ["#client-error", "#order-error", "#att-error"].forEach((s) => showErr(s, ""));
+  const draftNote = $("#order-draft-note");
+  draftNote.hidden = !draft?.pendingFiles?.length;
+  draftNote.textContent = draft?.pendingFiles?.length ? "Добавьте файлы повторно: " + draft.pendingFiles.join(", ") + ". Текст черновика восстановлен." : "";
   $("#link-row").hidden = true; $("#link-input").value = "";
   renderFormAtts();
   openDialog($("#order-dialog"));
   haptic("impact", "light");
   if (!edit) setTimeout(() => form.elements.title.focus(), 80);
 }
-function markDirty() { if (state.form) { state.form.dirty = true; TG.guard(true); } }
+function markDirty() { if (state.form) { state.form.dirty = true; TG.guard(true); saveOrderDraft(); } }
 $("#order-form").addEventListener("input", markDirty);
 $("#order-form").elements.client.addEventListener("change", (e) => {
   if (e.target.value === "__new") { $("#order-dialog").close(); openClient({ thenOrder: true }); }
@@ -1436,13 +1534,15 @@ $("#order-form").addEventListener("submit", async (e) => {
     title: title ? "" : "Напишите, что нужно сделать.",
     amount: raw === "" ? "Укажите сумму." : !Number.isInteger(amount) || amount < 1 || amount > 99999999 ? "Сумма — целое число от 1 до 99 999 999 ₽." : "",
     due: f.due.value ? "" : "Выберите срок сдачи.",
-    payment: f.payment.value ? "" : "Выберите, когда ждёте оплату."
+    payment: f.payment.value ? "" : "Выберите, когда ждете оплату."
   };
   Object.entries(errs).forEach(([n, m]) => setFieldError(form, n, "#" + n + "-error", m));
   const clientId = f.client.value;
   showErr("#client-error", clientById(clientId) ? "" : "Выберите клиента.");
   const first = Object.keys(errs).find((k) => errs[k]);
   if (first || !clientById(clientId)) { (first ? f[first] : f.client).focus(); haptic("error"); return; }
+  try { checkOrderStage(st.status, $("#order-delivered").checked, $("#order-paid").checked); }
+  catch (err) { showErr("#order-error", netMessage(err)); return; }
   showErr("#order-error", "");
   await withBusy(btn, "Сохраняем…", async () => {
     try {
@@ -1455,11 +1555,12 @@ $("#order-form").addEventListener("submit", async (e) => {
         : await state.store.createOrder(state.user.id, { ...payload, requestId: st.requestId });
       await reload();
       const wasEdit = st.mode === "edit";
+      if (!wasEdit) clearDraft("order");
       state.form = null;
       $("#order-dialog").close();
       haptic("success");
       if (wasEdit) { render(); toast("Изменения сохранены"); }
-      else { go("client", { clientId: row.client_id }); toast("Заказ сохранён в карточке клиента"); }
+      else { go("client", { clientId: row.client_id }); toast("Заказ сохранен в карточке клиента"); }
     } catch (err) { showErr("#order-error", netMessage(err)); haptic("error"); }
   });
 });
@@ -1468,11 +1569,20 @@ $("#order-form").addEventListener("submit", async (e) => {
 function setKind(v) { $("#client-form").dataset.kind = v; $$("[data-kind]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === v))); }
 function openClient(opts = {}) {
   const form = $("#client-form");
+  const draft = readDraft("client");
   form.reset(); form.dataset.thenOrder = opts.thenOrder ? "1" : ""; setKind("person");
+  form.dataset.requestId = draft?.requestId || uuid();
+  if (draft) {
+    ["name", "source", "contact", "note"].forEach((k) => { if (typeof draft[k] === "string") form.elements[k].value = draft[k]; });
+    setKind(draft.kind === "company" ? "company" : "person");
+  }
+  $("#client-draft-note").hidden = true;
   setFieldError(form, "name", "#name-error", ""); showErr("#client-form-error", "");
   openDialog($("#client-dialog"));
   setTimeout(() => form.elements.name.focus(), 80);
 }
+$("#client-form").addEventListener("input", saveClientDraft);
+$("#client-form").addEventListener("change", saveClientDraft);
 $("#client-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const form = e.currentTarget, f = form.elements, btn = $("#client-submit");
@@ -1483,8 +1593,10 @@ $("#client-form").addEventListener("submit", async (e) => {
   showErr("#client-form-error", "");
   await withBusy(btn, "Сохраняем…", async () => {
     try {
-      const row = await state.store.createClient(state.user.id, { name, kind: form.dataset.kind || "person", source: f.source.value, contact: f.contact.value.trim(), note: f.note.value.trim() });
+      saveClientDraft();
+      const row = await state.store.createClient(state.user.id, { requestId: form.dataset.requestId, name, kind: form.dataset.kind || "person", source: f.source.value, contact: f.contact.value.trim(), note: f.note.value.trim() });
       await reload();
+      clearDraft("client");
       $("#client-dialog").close();
       haptic("success");
       if (form.dataset.thenOrder) { $("#order-form").elements.client.dataset.last = row.id; openOrder({ clientId: row.id }); }
@@ -1495,13 +1607,14 @@ $("#client-form").addEventListener("submit", async (e) => {
 
 /* ── Вопрос о статусе ── */
 const QUESTIONS = {
-  started: { title: "Договорились с клиентом?", sub: "Заказ перейдёт из переговоров в работу.", yes: "Да, договорились", done: "Заказ в работе" },
+  started: { title: "Договорились с клиентом?", sub: "Заказ перейдет из переговоров в работу.", yes: "Да, договорились", done: "Заказ в работе" },
   delivered: { title: "Работа сдана?", sub: "Отметим сдачу сегодняшним числом.", yes: "Да, работа сдана", done: "Работа отмечена сданной" },
   paid: { title: "Оплата пришла?", sub: "Отметим, что сумма получена полностью.", yes: "Да, оплата пришла", done: "Оплата отмечена" }
 };
 function openConfirm(kind, orderId) {
   const o = orderById(orderId);
   if (!o || (kind === "paid" && o.paid_at) || (kind === "delivered" && o.delivered_at) || (kind === "started" && !isTalk(o))) return;
+  if (stageOf(o) !== { started: "talk", delivered: "work", paid: "wait" }[kind]) return;
   state.pending = { kind, orderId };
   const c = clientById(o.client_id), q = QUESTIONS[kind];
   $("#confirm-title").textContent = q.title;
@@ -1561,10 +1674,19 @@ function exportCsv() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 function openMetric(id) {
-  const x = computeMetrics().list.find((m) => m.id === id);
+  let x = computeMetrics().list.find((m) => m.id === id);
+  if (id === "money") {
+    const { days, cols, G } = moneyWeekData();
+    x = { title: "Деньги недели", value: money(G),
+      what: "Ожидаемые и отмеченные полученными оплаты за " + shortDate(days[0]) + " – " + shortDate(days[6]) + ".",
+      how: "Заказы распределены по ожидаемой дате оплаты. В «Получено» входят заказы с отметкой об оплате, даже если фактическая оплата была в другой день. Переговоры не учитываются.",
+      src: "Таблица <code>orders</code>: <code>payment_date</code>, <code>paid_at</code>, <code>amount</code>, <code>status</code>.",
+      head: ["День", "Ожидали", "Получено"], rows: cols.map((c) => [shortDate(c.d), money(c.e), money(c.g)]) };
+  }
   if (!x) return;
   $("#metric-title").textContent = x.title + (x.value !== undefined ? ": " + x.value : "");
-  $("#metric-body").innerHTML = "<div><dt>Что показывает</dt><dd>" + x.what + "</dd></div><div><dt>Как считается</dt><dd>" + x.how + "</dd></div><div><dt>Откуда данные</dt><dd>" + x.src + "</dd></div>" +
+  $("#metric-body").innerHTML = (x.hint || x.note ? '<div><dt>Подробности</dt><dd>' + [x.hint, x.note].filter(Boolean).map(esc).join("<br>") + '</dd></div>' : "") +
+    "<div><dt>Что показывает</dt><dd>" + x.what + "</dd></div><div><dt>Как считается</dt><dd>" + x.how + "</dd></div><div><dt>Откуда данные</dt><dd>" + x.src + "</dd></div>" +
     '<div style="background:none;padding:0"><dt style="margin:4px 0 8px">Записи · ' + x.rows.length + '</dt><div class="recon">' +
     (x.rows.length ? "<table><thead><tr>" + x.head.map((h) => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" + x.rows.map((r) => "<tr>" + r.map((c) => "<td>" + esc(c) + "</td>").join("") + "</tr>").join("") + "</tbody></table>" : '<p class="empty" style="padding:12px">Записей нет.</p>') + "</div></div>";
   openDialog($("#metric-dialog"));
@@ -1599,7 +1721,7 @@ document.addEventListener("click", (e) => {
   if (d.att) openAttachment(d.attOrder, d.att);
   if (d.removeAtt) { state.form.attachments = state.form.attachments.filter((a) => a.id !== d.removeAtt); markDirty(); renderFormAtts(); }
   if (d.stage) { setStage(d.stage); markDirty(); haptic("select"); }
-  if (d.kind) { setKind(d.kind); haptic("select"); }
+  if (d.kind) { setKind(d.kind); saveClientDraft(); haptic("select"); }
   if (d.cmode) { state.clientsMode = d.cmode; safeStorage("set", "fcrm-cmode", d.cmode); haptic("select"); renderClients(); }
   if (d.day) { state.selectedDay = d.day; haptic("select"); renderWeek(); }
   if (d.week) { state.weekOf = addDays(state.weekOf, 7 * Number(d.week)); const t = dayKey(); state.selectedDay = state.weekOf <= t && t < addDays(state.weekOf, 7) ? t : state.weekOf; haptic("select"); renderWeek(); }
@@ -1641,12 +1763,31 @@ $("#auth").addEventListener("submit", async (e) => {
 });
 async function logout() {
   closeDialogs();
+  clearDraft("order"); clearDraft("client"); state.form = null;
   await state.store.signOut();
   state.user = null; state.data = { clients: [], orders: [], events: [] };
   showAuth();
 }
 
 /* ───────────── Запуск ───────────── */
+function syncViewport(event = {}) {
+  if (inTelegram && event.isStateStable === false) return;
+  const root = document.documentElement;
+  const height = inTelegram ? tg.viewportStableHeight || tg.viewportHeight || window.innerHeight : window.innerHeight;
+  if (Number.isFinite(height) && height > 0) {
+    root.style.setProperty("--vh", height + "px");
+    root.classList.toggle("compact-height", height < 720);
+  }
+  if (inTelegram) {
+    for (const [prefix, inset] of [["safe-area", tg.safeAreaInset], ["content-safe-area", tg.contentSafeAreaInset]]) {
+      for (const side of ["top", "bottom", "left", "right"]) {
+        const value = inset?.[side];
+        if (Number.isFinite(value) && value >= 0) root.style.setProperty("--tg-" + prefix + "-inset-" + side, value + "px");
+      }
+    }
+  }
+}
+window.addEventListener("resize", () => syncViewport());
 function showAuth() { $("#loading").hidden = true; $("#app").hidden = true; $("#auth").hidden = false; TG.hideMain(); syncBack(); }
 async function enterApp() {
   $("#loading").hidden = false; $("#auth").hidden = true;
@@ -1665,9 +1806,15 @@ async function boot() {
     tg.ready(); tg.expand();
     try { if (tgVersion("7.7")) tg.disableVerticalSwipes(); } catch {}
     tg.onEvent("themeChanged", applyTheme);
+    tg.onEvent("viewportChanged", syncViewport);
+    if (tgVersion("8.0")) {
+      tg.onEvent("safeAreaChanged", syncViewport);
+      tg.onEvent("contentSafeAreaChanged", syncViewport);
+    }
     tg.BackButton.onClick(() => { const d = topDialog(); if (d) d.close(); else if (state.view === "client") go("clients"); else if (state.view === "metrics") go("today"); });
     try { if (tgVersion("6.10")) { tg.SettingsButton.onClick(openMenu); tg.SettingsButton.show(); } } catch {}
   }
+  syncViewport();
   applyTheme();
   const live = CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY;
   state.store = live ? new SupaStore(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY) : new LocalStore();
