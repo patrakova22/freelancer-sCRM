@@ -278,7 +278,7 @@ h1,h2,h3,p{margin:0}
 .col .lbl{align-self:end;display:grid;justify-items:center;gap:2px;line-height:1;font-size:12.5px;font-weight:700;color:var(--muted)}
 .col .lbl time{font-size:10px;font-weight:600;color:var(--muted)}
 .col.is-today .lbl{color:var(--text);font-weight:800}
-.money-tooltip{position:absolute;z-index:2;top:calc(-1 * var(--chart-label));left:50%;transform:translateX(-50%);width:max-content;max-width:100%;padding:5px 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--text);box-shadow:var(--shadow);font-size:12px;font-weight:800;text-align:center;pointer-events:none}
+.money-tooltip{position:absolute;z-index:2;top:calc(-1 * var(--chart-label));left:50%;transform:translateX(-50%);width:max-content;max-width:100%;padding:5px 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--text);box-shadow:var(--shadow);font-size:12px;font-weight:800;text-align:start;white-space:pre-line;pointer-events:none}
 .legend{display:flex;gap:14px;font-size:12.5px;font-weight:700;color:var(--muted);margin-top:12px;flex-wrap:wrap}
 .legend i{font-style:normal;display:inline-block;width:12px;height:12px;border-radius:4px;vertical-align:-2px;margin-right:6px}
 .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -1366,8 +1366,8 @@ function renderMoneyDay(c, weekday, today, max) {
   const label = '<span class="lbl"><span>' + weekday + '</span><time datetime="' + c.d + '">' + Number(c.d.slice(-2)) + '</time></span>';
   if (!c.e && !c.g) return '<div class="' + col + '"><span></span><span></span>' + label + '</div>';
 
-  const amounts = [["Ожидали", c.e], ["Просрочено", c.overdue], ["Получено", c.g]];
-  const summary = [shortDate(c.d), ...amounts.filter(([, amount]) => amount > 0).map(([name, amount]) => name + ": " + money(amount))].join(" · ");
+  const amounts = [["Ожидали", c.e], ["Получено", c.g], ["Просрочено", c.overdue]];
+  const summary = [shortDate(c.d), ...amounts.filter(([, amount]) => amount > 0).map(([name, amount]) => name + ": " + money(amount))].join("\n");
   const expected = c.e ? '<span class="money-bar exp" style="height:' + (100 * c.e / max) + '%"></span>' : "";
   const actual = c.g + c.overdue;
   const segments = [["money-received", c.g], ["money-overdue", c.overdue]]
