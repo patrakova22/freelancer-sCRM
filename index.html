@@ -253,10 +253,9 @@ h1,h2,h3,p{margin:0}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--surface);padding:4px;border-radius:99px;box-shadow:var(--shadow)}
 .seg button{border-radius:99px;padding:9px;font-weight:800;font-size:13.5px;color:var(--muted)}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--on-ink)}
-.big-stat{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
-.big-stat .num{font-size:40px}
-.big-stat .target{margin-left:auto;font-size:13px;color:var(--muted);font-weight:700}
-.big-stat .target b{color:var(--text)}
+.money-summary{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:12px;font-size:clamp(17px,4.2vw,24px);line-height:1.25;color:var(--text);font-weight:700}
+.money-summary span{white-space:nowrap}
+.money-summary b{font-weight:800}
 .chart{--chart-label:18px;--chart-date-label:32px;position:relative;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px;height:200px;margin-top:16px}
 .money-axis,.money-grid{position:relative;margin-block:var(--chart-label) var(--chart-date-label);align-self:stretch}
 .money-axis{display:grid;font-size:10px;font-weight:700;color:var(--muted);white-space:nowrap;min-width:5ch}
@@ -1386,7 +1385,7 @@ function renderMoneyChart() {
   const axisStep = moneyAxisStep(max), axisMax = axisStep * 4;
   const ticks = Array.from({ length: 5 }, (_, i) => ({ top: i * 25, amount: axisMax - i * axisStep }));
   $("#money-range").textContent = shortDate(days[0]) + " – " + shortDate(days[6]);
-  $("#money-chart").innerHTML = '<div class="big-stat" style="margin-top:12px"><span class="num">' + moneyHtml(G) + '</span><span class="target">ожидали: <b>' + money(E) + "</b></span></div>" +
+  $("#money-chart").innerHTML = '<div class="money-summary"><span>Получили: <b>' + money(G) + '</b></span><span>Ожидали: <b>' + money(E) + "</b></span></div>" +
     '<div class="chart" role="group" aria-label="Получено ' + money(G) + " из " + money(E) + '">' +
     '<div class="money-axis" aria-hidden="true">' + ticks.map((t) => '<span style="top:' + t.top + '%">' + fmtMoneyAxis.format(t.amount) + ' ₽</span>').join("") + '</div>' +
     '<div class="money-plot"><div class="money-grid" aria-hidden="true">' + ticks.map((t) => '<i style="top:' + t.top + '%"></i>').join("") + '</div>' +
