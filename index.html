@@ -257,15 +257,28 @@ h1,h2,h3,p{margin:0}
 .big-stat .num{font-size:40px}
 .big-stat .target{margin-left:auto;font-size:13px;color:var(--muted);font-weight:700}
 .big-stat .target b{color:var(--text)}
-.chart{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:200px;margin-top:16px}
-.col{display:grid;grid-template-rows:auto 1fr auto;justify-items:center;height:100%;gap:6px}
+.chart{--chart-label:18px;position:relative;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px;height:200px;margin-top:16px}
+.money-axis,.money-grid{position:relative;margin-block:var(--chart-label);align-self:stretch}
+.money-axis{display:grid;font-size:10px;font-weight:700;color:var(--muted);white-space:nowrap;min-width:5ch}
+.money-axis span{position:relative;grid-area:1/1;align-self:start;justify-self:end;transform:translateY(-50%)}
+.money-grid{position:absolute;inset:0;pointer-events:none}
+.money-grid i{position:absolute;inset-inline:0;border-top:1px solid var(--line)}
+.money-plot{position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;min-width:0}
+.col{display:grid;grid-template-rows:var(--chart-label) minmax(0,1fr) var(--chart-label);justify-items:center;min-width:0}
 .col .pct{font-size:11.5px;font-weight:800;color:var(--muted)}
-.col .bars{position:relative;width:100%;max-width:34px;height:100%;display:flex;align-items:flex-end}
-.col .exp{position:absolute;left:0;bottom:0;width:58%;border-radius:10px;background:repeating-linear-gradient(135deg,var(--hatch) 0 3px,transparent 3px 7px);box-shadow:inset 0 0 0 1px var(--hatch)}
-.col .got{position:absolute;right:0;bottom:0;width:58%;border-radius:10px;background:var(--lime-strong);min-height:0}
-.col.is-today .got{background:var(--paid)}
-.col .lbl{font-size:12.5px;font-weight:700;color:var(--muted)}
+.col .bars{position:relative;width:100%;max-width:44px}
+.money-bar{position:absolute;bottom:0;width:calc(50% - 1px);min-height:2px;cursor:pointer}
+.money-bar::before,.money-zero{position:absolute;inset:auto 0 0;height:100%;border-radius:8px;content:""}
+.money-zero{right:50%;height:4px;opacity:.6}
+.money-bar::after{position:absolute;inset:auto 0 0;height:100%;min-height:24px;content:""}
+.money-bar.exp{left:0}
+.money-bar.exp::before,.money-zero{background:repeating-linear-gradient(135deg,var(--hatch) 0 3px,transparent 3px 7px);box-shadow:inset 0 0 0 1px var(--hatch)}
+.money-bar.got{right:0}
+.money-bar.got::before{background:var(--lime-strong)}
+.col.is-today .money-bar.got::before{background:var(--paid)}
+.col .lbl{align-self:end;font-size:12.5px;font-weight:700;color:var(--muted)}
 .col.is-today .lbl{color:var(--text);font-weight:800}
+.money-tooltip{position:absolute;z-index:2;top:calc(-1 * var(--chart-label));left:50%;transform:translateX(-50%);width:max-content;max-width:100%;padding:5px 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--text);box-shadow:var(--shadow);font-size:12px;font-weight:800;text-align:center;pointer-events:none}
 .legend{display:flex;gap:14px;font-size:12.5px;font-weight:700;color:var(--muted);margin-top:12px;flex-wrap:wrap}
 .legend i{font-style:normal;display:inline-block;width:12px;height:12px;border-radius:4px;vertical-align:-2px;margin-right:6px}
 .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -389,7 +402,7 @@ textarea.input{min-height:60px;resize:vertical}
   .hero h1{font-size:22px}.hero-ring{width:80px;height:80px}.hero-ring span{width:62px;height:62px}
   .tile .num{font-size:22px}.tile.big .num{font-size:27px}
   .two{grid-template-columns:1fr}
-  .chart{gap:5px}
+  .chart{gap:5px}.col .pct{font-size:10px}
 }
 @media (min-width:700px){.app{padding-top:24px}}
 
@@ -1341,14 +1354,50 @@ function moneyWeekData() {
   const max = Math.max(1, ...cols.map((c) => c.e)), E = cols.reduce((s, c) => s + c.e, 0), G = cols.reduce((s, c) => s + c.g, 0);
   return { days, cols, max, E, G };
 }
+function moneyAxisStep(max) {
+  const magnitude = 10 ** Math.floor(Math.log10(Math.max(1, max / 4)));
+  return [1, 2, 2.5, 5, 10].map((factor) => Math.ceil(factor * magnitude)).find((step) => step * 4 >= max);
+}
+const fmtMoneyAxis = new Intl.NumberFormat("ru-RU", { notation: "compact", maximumFractionDigits: 2 });
+function renderMoneyBar(kind, label, amount, max) {
+  const height = (100 * amount) / max;
+  return '<button type="button" class="money-bar ' + kind + '" style="height:' + height +
+    '%" aria-label="' + esc(label + ": " + money(amount)) + '"></button>';
+}
 function renderMoneyChart() {
   const today = dayKey(), { days, cols, max, E, G } = moneyWeekData();
+  const axisStep = moneyAxisStep(max), axisMax = axisStep * 4;
+  const ticks = Array.from({ length: 5 }, (_, i) => ({ top: i * 25, amount: axisMax - i * axisStep }));
   $("#money-range").textContent = shortDate(days[0]) + " – " + shortDate(days[6]);
   $("#money-chart").innerHTML = '<div class="big-stat" style="margin-top:12px"><span class="num">' + moneyHtml(G) + '</span><span class="target">ожидали: <b>' + money(E) + "</b></span></div>" +
-    '<div class="chart" role="img" aria-label="Получено ' + money(G) + " из " + money(E) + '">' + cols.map((c, i) =>
-      '<div class="col' + (c.d === today ? " is-today" : "") + '"><span class="pct">' + (c.e ? Math.round((100 * c.g) / c.e) + "%" : "") + '</span><span class="bars"><span class="exp" style="height:' + (c.e ? Math.max(6, (100 * c.e) / max) : 4) + '%"></span><span class="got" style="height:' + (c.g ? Math.max(6, (100 * c.g) / max) : 0) + '%"></span></span><span class="lbl">' + WD[i] + "</span></div>").join("") + "</div>" +
+    '<div class="chart" role="group" aria-label="Получено ' + money(G) + " из " + money(E) + '">' +
+    '<div class="money-axis" aria-hidden="true">' + ticks.map((t) => '<span style="top:' + t.top + '%">' + fmtMoneyAxis.format(t.amount) + ' ₽</span>').join("") + '</div>' +
+    '<div class="money-plot"><div class="money-grid" aria-hidden="true">' + ticks.map((t) => '<i style="top:' + t.top + '%"></i>').join("") + '</div>' +
+    cols.map((c, i) => {
+      const date = shortDate(c.d);
+      return '<div class="col' + (c.d === today ? " is-today" : "") + '"><span class="pct">' + (c.e ? Math.round((100 * c.g) / c.e) + "%" : "") +
+        '</span><div class="bars">' + (c.e ? renderMoneyBar("exp", date + " · Ожидали", c.e, axisMax) : '<span class="money-zero" aria-hidden="true"></span>') +
+        (c.g ? renderMoneyBar("got", date + " · Получено", c.g, axisMax) : "") + '</div><span class="lbl">' + WD[i] + "</span></div>";
+    }).join("") + '</div><div class="money-tooltip" aria-hidden="true" hidden></div></div>' +
     '<div class="legend"><span><i style="background:repeating-linear-gradient(135deg,var(--hatch) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1px var(--hatch)"></i>ожидали</span><span><i style="background:var(--lime-strong)"></i>получено</span></div>';
 }
+const moneyChart = $("#money-chart");
+function showMoneyTooltip(e) {
+  const bar = e.target.closest(".money-bar"), tip = $(".money-tooltip", moneyChart);
+  if (!tip) return;
+  if (bar) tip.textContent = bar.getAttribute("aria-label");
+  tip.hidden = !bar;
+}
+function hideMoneyTooltip() {
+  const tip = $(".money-tooltip", moneyChart);
+  if (tip) tip.hidden = true;
+}
+moneyChart.addEventListener("pointerover", (e) => { if (e.pointerType === "mouse") showMoneyTooltip(e); });
+moneyChart.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hideMoneyTooltip(); });
+moneyChart.addEventListener("focusin", showMoneyTooltip);
+moneyChart.addEventListener("focusout", hideMoneyTooltip);
+moneyChart.addEventListener("click", showMoneyTooltip);
+moneyChart.addEventListener("keydown", (e) => { if (e.key === "Escape") hideMoneyTooltip(); });
 function renderMetrics() {
   renderMoneyChart();
   const m = computeMetrics();
