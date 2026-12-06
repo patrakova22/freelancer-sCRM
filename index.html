@@ -1671,7 +1671,7 @@ async function openAttachment(orderId, attId) {
   } catch { toast("Не удалось открыть файл. Проверьте связь.", true); }
 }
 function exportCsv() {
-  const rows = [["created_at", "local_day", "type", "order_id", "order_title", "client"]].concat(
+  const rows = [["Время события (UTC)", "Локальная дата", "Тип события", "ID заказа", "Название заказа", "Клиент"]].concat(
     state.data.events.map((e) => [e.created_at, e.local_day, e.type, e.order_id || "", orderById(e.order_id)?.title || "", clientById(e.client_id)?.name || ""]));
   const csv = rows.map((r) => r.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(",")).join("\n");
   const a = document.createElement("a");
