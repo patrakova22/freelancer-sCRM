@@ -269,7 +269,8 @@ h1,h2,h3,p{margin:0}
 .col .pct{font-size:11.5px;font-weight:800;color:var(--muted)}
 .col .bars{display:flex;align-items:flex-end;justify-content:center;gap:2px;width:100%;max-width:52px;height:100%}
 .money-day{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
-.money-bar{flex:0 1 32%;border-radius:8px}
+.money-bar{flex:0 1 calc(50% - 1px);border-radius:8px;overflow:hidden}
+.money-bar.actual{display:flex;flex-direction:column-reverse}
 .money-bar.exp{background:repeating-linear-gradient(135deg,var(--hatch) 0 3px,transparent 3px 7px);box-shadow:inset 0 0 0 1px var(--hatch)}
 .money-received{background:var(--lime-strong)}
 .money-overdue{background:var(--late)}
@@ -1356,7 +1357,7 @@ function moneyWeekData() {
     const g = orders.filter((o) => o.paid_at).reduce((sum, o) => sum + o.amount, 0);
     return { d, e, g, overdue: d < today ? e - g : 0 };
   });
-  const max = Math.max(0, ...cols.map((c) => Math.max(c.e, c.g, c.overdue))), E = cols.reduce((s, c) => s + c.e, 0), G = cols.reduce((s, c) => s + c.g, 0);
+  const max = Math.max(0, ...cols.map((c) => Math.max(c.e, c.g + c.overdue))), E = cols.reduce((s, c) => s + c.e, 0), G = cols.reduce((s, c) => s + c.g, 0);
   return { days, cols, max, E, G };
 }
 const fmtMoneyAxis = new Intl.NumberFormat("ru-RU", { notation: "compact", maximumFractionDigits: 2 });
@@ -1367,12 +1368,15 @@ function renderMoneyDay(c, weekday, today, max) {
 
   const amounts = [["Ожидали", c.e], ["Просрочено", c.overdue], ["Получено", c.g]];
   const summary = [shortDate(c.d), ...amounts.filter(([, amount]) => amount > 0).map(([name, amount]) => name + ": " + money(amount))].join(" · ");
-  const bars = [["exp", c.e], ["money-overdue", c.overdue], ["money-received", c.g]]
+  const expected = c.e ? '<span class="money-bar exp" style="height:' + (100 * c.e / max) + '%"></span>' : "";
+  const actual = c.g + c.overdue;
+  const segments = [["money-received", c.g], ["money-overdue", c.overdue]]
     .filter(([, amount]) => amount > 0)
-    .map(([kind, amount]) => '<span class="money-bar ' + kind + '" style="height:' + (100 * amount / max) + '%"></span>').join("");
+    .map(([kind, amount]) => '<span class="' + kind + '" style="height:' + (100 * amount / actual) + '%"></span>').join("");
+  const stacked = actual ? '<span class="money-bar actual" style="height:' + (100 * actual / max) + '%">' + segments + '</span>' : "";
   return '<div class="' + col + '">' +
     '<span class="pct" aria-hidden="true">' + (c.e ? Math.round(100 * c.g / c.e) + "%" : "") + '</span>' +
-    '<span class="bars" aria-hidden="true">' + bars + '</span>' + label +
+    '<span class="bars" aria-hidden="true">' + expected + stacked + '</span>' + label +
     '<button type="button" class="money-day" aria-label="' + esc(summary) + '"></button></div>';
 }
 function moneySummaryLabels(received, expected) {
