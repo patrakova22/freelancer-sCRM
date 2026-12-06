@@ -386,6 +386,12 @@ textarea.input{min-height:60px;resize:vertical}
 .auth-hero .logo{width:52px;height:52px;border-radius:16px;background:var(--lime);color:var(--on-lime);display:grid;place-items:center}
 .auth-hero h1{font-size:28px;line-height:1.1;font-weight:800;letter-spacing:-.02em}
 .auth-hero p{opacity:.75;font-weight:600}
+.auth-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+.auth-links{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+.auth-links button{min-height:44px;padding:8px;color:var(--text);font-size:13px;font-weight:800;text-decoration:underline;text-underline-offset:3px}
+.auth-notice{background:var(--paid-soft);color:var(--text);padding:12px 14px;border-radius:16px;font-size:13.5px;line-height:1.5;overflow-wrap:anywhere}
+.auth .help{line-height:1.5}
+.auth button:disabled{opacity:.55;cursor:wait}
 
 /* Тост и загрузка */
 .toast{position:fixed;left:50%;bottom:calc(104px + var(--safe-bottom));transform:translateX(-50%);z-index:80;background:var(--ink);color:var(--on-ink);padding:12px 18px;border-radius:99px;font-weight:800;font-size:14px;max-width:calc(100% - 32px);box-shadow:0 14px 30px -12px rgba(0,0,0,.45);display:flex;gap:8px;align-items:center;animation:rise .2s ease}
@@ -576,16 +582,28 @@ details[open]>.event-summary .ico{transform:rotate(90deg)}
 <form id="auth" class="auth" novalidate hidden>
   <div class="auth-hero">
     <span class="logo" aria-hidden="true"><svg class="ico" style="width:26px;height:26px"><use href="#i-bolt"/></svg></span>
-    <h1>Заказы и оплаты<br>в одном месте</h1>
-    <p>CRM для фрилансера в Telegram</p>
+    <h1 id="auth-title">Заказы и оплаты<br>в одном месте</h1>
+    <p id="auth-subtitle">Войдите, чтобы продолжить работу</p>
     <svg class="wave" aria-hidden="true" style="color:var(--on-ink)"><use href="#i-wave"/></svg>
   </div>
-  <div class="group">
-    <div class="field"><label for="auth-email">Email</label><input class="input" id="auth-email" name="email" type="email" autocomplete="username" inputmode="email" placeholder="you@mail.com"></div>
-    <div class="field"><label for="auth-password">Пароль</label><input class="input" id="auth-password" name="password" type="password" autocomplete="current-password" placeholder="••••••"></div>
+  <div class="theme-seg auth-tabs" id="auth-tabs" role="group" aria-label="Вход или регистрация">
+    <button type="button" data-auth-mode="signin" aria-pressed="true">Вход</button>
+    <button type="button" data-auth-mode="signup" aria-pressed="false">Регистрация</button>
   </div>
+  <div class="group" id="auth-fields">
+    <div class="field" id="auth-email-field"><label for="auth-email">Email</label><input class="input" id="auth-email" name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required placeholder="you@mail.com"></div>
+    <div class="field" id="auth-password-field"><label for="auth-password" id="auth-password-label">Пароль</label><input class="input" id="auth-password" name="password" type="password" autocomplete="current-password" required placeholder="Введите пароль"></div>
+    <div class="field" id="auth-confirm-field" hidden><label for="auth-confirm">Повторите пароль</label><input class="input" id="auth-confirm" name="password-confirm" type="password" autocomplete="new-password" placeholder="Повторите пароль"></div>
+  </div>
+  <p id="auth-help" class="help" hidden></p>
+  <p id="auth-notice" class="auth-notice" role="status" aria-live="polite" hidden></p>
   <p id="auth-error" class="form-error" role="alert" hidden></p>
   <button class="btn btn-ink btn-block" type="submit" id="auth-submit">Войти</button>
+  <div class="auth-links">
+    <button type="button" id="auth-forgot" data-auth-mode="forgot">Забыли пароль?</button>
+    <button type="button" id="auth-resend" hidden>Отправить подтверждение ещё раз</button>
+    <button type="button" id="auth-back" data-auth-mode="signin" hidden>Вернуться ко входу</button>
+  </div>
 </form>
 
 <!-- Приложение -->
@@ -880,11 +898,10 @@ class LocalStore {
   }
   async init() {}
   async getUser() { const db = this.read(); const u = db.users.find((x) => x.id === db.session); return u ? { id: u.id, email: u.email } : null; }
-  async signIn(email, password) {
-    const db = this.read(), e = email.trim().toLowerCase();
-    let u = db.users.find((x) => x.email === e);
-    if (u && u.password !== password) throw new Error("Неверный email или пароль.");
-    if (!u) { u = { id: uuid(), email: e, password }; db.users.push(u); }
+  async enterDemo() {
+    const db = this.read();
+    let u = db.users.find((x) => x.email === "demo@local.invalid");
+    if (!u) { u = { id: uuid(), email: "demo@local.invalid" }; db.users.push(u); }
     db.session = u.id; this.write(db);
     return { id: u.id, email: u.email };
   }
@@ -969,18 +986,33 @@ class LocalStore {
 /* ───────────── Supabase ───────────── */
 class SupaStore {
   constructor(url, key) { this.url = url; this.key = key; this.mode = "supabase"; }
-  async init() {
+  async init(onAuth) {
     const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
-    this.sb = createClient(this.url, this.key, { auth: { persistSession: true, autoRefreshToken: true } });
+    this.sb = createClient(this.url, this.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "implicit" } });
+    this.sb.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") this.recovery = true;
+      // Supabase auth callbacks must finish before calling another auth method.
+      setTimeout(() => onAuth(event, session), 0);
+    });
   }
-  check({ data, error }) { if (error) throw Object.assign(new Error(error.message), { code: error.code }); return data; }
-  async getUser() { const { data } = await this.sb.auth.getSession(); const u = data.session?.user; return u ? { id: u.id, email: u.email } : null; }
+  check({ data, error }) { if (error) throw Object.assign(new Error(error.message), { code: error.code, status: error.status }); return data; }
+  async getUser() { const { data, error } = await this.sb.auth.getSession(); if (error) throw error; const u = data.session?.user; return u ? { id: u.id, email: u.email } : null; }
   async signIn(email, password) {
     const { data, error } = await this.sb.auth.signInWithPassword({ email: email.trim(), password });
-    if (error) throw new Error(/invalid/i.test(error.message) ? "Неверный email или пароль." : "Не удалось войти: " + error.message);
+    if (error) throw error;
     return { id: data.user.id, email: data.user.email };
   }
-  async signOut() { await this.sb.auth.signOut(); }
+  async signUp(email, password) {
+    return this.check(await this.sb.auth.signUp({ email, password, options: { emailRedirectTo: authRedirect("confirmed") } }));
+  }
+  async resend(email) {
+    this.check(await this.sb.auth.resend({ type: "signup", email, options: { emailRedirectTo: authRedirect("confirmed") } }));
+  }
+  async resetPassword(email) {
+    this.check(await this.sb.auth.resetPasswordForEmail(email, { redirectTo: authRedirect("recovery") }));
+  }
+  async updatePassword(password) { return this.check(await this.sb.auth.updateUser({ password })); }
+  async signOut() { this.check(await this.sb.auth.signOut({ scope: "local" })); }
   async loadAll() {
     const [c, o, e] = await Promise.all([
       this.sb.from("clients").select("*").order("created_at"),
@@ -1531,6 +1563,7 @@ function netMessage(err) {
 function topDialog() { const open = $$("dialog[open]"); return open[open.length - 1]; }
 function syncBack() {
   if (!inTelegram) return;
+  if (!state.user || !$("#auth").hidden) { tg.BackButton.hide(); return; }
   const d = topDialog();
   const canGoBack = d?.id !== "order-dialog" && (d || state.view === "client" || state.view === "metrics");
   canGoBack ? tg.BackButton.show() : tg.BackButton.hide();
@@ -1856,7 +1889,14 @@ async function withBusy(btn, label, fn) {
   const old = btn.innerHTML; btn.disabled = true; btn.textContent = label; TG.busy(true);
   try { return await fn(); } finally { btn.disabled = false; btn.innerHTML = old; TG.busy(false); }
 }
-async function reload() { state.data = await state.store.loadAll(state.user.id); }
+async function reload() {
+  const uid = state.user?.id, generation = accountGeneration;
+  if (!uid) return false;
+  const data = await state.store.loadAll(uid);
+  if (state.user?.id !== uid || generation !== accountGeneration) return false;
+  state.data = data;
+  return true;
+}
 async function openAttachment(orderId, attId) {
   const list = orderId ? orderById(orderId)?.attachments : state.form?.attachments;
   const a = (list || []).find((x) => x.id === attId);
@@ -1971,6 +2011,7 @@ document.addEventListener("click", (e) => {
   }
 });
 function openMenu() {
+  if (!state.user || !$("#auth").hidden) return;
   $("#menu-email").textContent = state.user?.email || "";
   $("#tax-regime").value = taxRegime();
   openDialog($("#menu-dialog"));
@@ -1979,22 +2020,209 @@ $("#tax-regime").addEventListener("change", (e) => { safeStorage("set", "fcrm-ta
 $("#client-search").addEventListener("input", (e) => { state.search = e.target.value; renderClientList(); });
 window.addEventListener("storage", async (e) => { if (e.key === "fcrm-local-v3" && state.user && state.store.mode === "local") { await reload(); render(); } });
 
+/* ───────────── Регистрация, вход и восстановление ───────────── */
+const authUI = { mode: "signin", busy: false, ready: false, resend: false, recovery: false, cooldown: 0, pendingUser: null };
+let authTimer, accountGeneration = 0;
+const RECOVERY_KEY = "fcrm-password-recovery";
+// Read the callback before the SDK consumes its fragment. Never persist its tokens ourselves.
+const authCallback = (() => {
+  const url = new URL(location.href), hash = new URLSearchParams(url.hash.slice(1));
+  return { recovery: hash.get("type") === "recovery", error: hash.get("error_code") || hash.get("error") || url.searchParams.get("error_code") || url.searchParams.get("error") };
+})();
+function recoveryMarker(uid) {
+  try {
+    if (uid === undefined) return sessionStorage.getItem(RECOVERY_KEY);
+    uid ? sessionStorage.setItem(RECOVERY_KEY, uid) : sessionStorage.removeItem(RECOVERY_KEY);
+  } catch {}
+}
+function authRedirect(kind) {
+  const url = new URL(location.pathname, location.origin);
+  url.searchParams.set("auth", kind);
+  return url.href;
+}
+function clearAuthLocation() {
+  const url = new URL(location.href), hash = new URLSearchParams(url.hash.slice(1));
+  ["auth", "code", "error", "error_code", "error_description"].forEach((key) => url.searchParams.delete(key));
+  if (["access_token", "refresh_token", "error", "error_code", "type"].some((key) => hash.has(key))) {
+    ["access_token", "refresh_token", "expires_in", "expires_at", "token_type", "type", "error", "error_code", "error_description"].forEach((key) => hash.delete(key));
+    url.hash = hash.toString();
+  }
+  history.replaceState(null, "", url);
+}
+function authError(err) {
+  const code = err?.code;
+  if (code === "invalid_credentials") return "Неверный email или пароль.";
+  if (code === "email_not_confirmed") return "Подтвердите почту по ссылке из письма. Затем войдите с вашим паролем.";
+  if (["over_email_send_rate_limit", "over_request_rate_limit"].includes(code) || err?.status === 429) return "Слишком много попыток. Подождите немного и попробуйте ещё раз.";
+  if (["signup_disabled", "email_provider_disabled"].includes(code)) return "Регистрация сейчас недоступна. Попробуйте позже или обратитесь к владельцу приложения.";
+  if (["email_address_invalid", "validation_failed"].includes(code)) return "Проверьте адрес электронной почты.";
+  if (code === "weak_password") return "Этот пароль слишком простой. Используйте более длинный пароль с буквами и цифрами.";
+  if (code === "same_password") return "Новый пароль должен отличаться от прежнего.";
+  if (["otp_expired", "flow_state_expired", "flow_state_not_found"].includes(code)) return "Ссылка недействительна или устарела. Запросите новое письмо.";
+  if (["user_already_exists", "email_exists"].includes(code)) return "Не удалось создать аккаунт. Попробуйте войти или восстановить пароль.";
+  if (["email_address_not_authorized", "unexpected_failure"].includes(code) && /email|mail|smtp/i.test(err?.message || "")) return "Не удалось отправить письмо. Попробуйте позже или обратитесь к владельцу приложения.";
+  return "Не удалось выполнить действие. Проверьте соединение и попробуйте ещё раз.";
+}
+function renderAuth() {
+  const mode = authUI.mode, local = state.store?.mode === "local", freshPassword = ["signup", "update"].includes(mode);
+  const labels = {
+    signin: ["Заказы и оплаты", "Войдите, чтобы продолжить работу", "Войти"],
+    signup: ["Создать аккаунт", "Сохраните клиентов, заказы и оплаты в одном месте", "Зарегистрироваться"],
+    forgot: ["Забыли пароль?", "Отправим ссылку для восстановления на вашу почту", "Отправить ссылку"],
+    confirm: ["Проверьте почту", "Подтвердите адрес по ссылке из письма", "Войти"],
+    update: ["Новый пароль", "Восстановление доступа к аккаунту", "Сохранить пароль"]
+  };
+  const [title, subtitle, submit] = local ? ["Локальная демоверсия", "Попробуйте CRM на этом устройстве", "Открыть демоверсию"] : labels[mode];
+  $("#auth-title").textContent = title;
+  $("#auth-subtitle").textContent = subtitle;
+  $("#auth-tabs").hidden = local || !["signin", "signup"].includes(mode);
+  $$('[data-auth-mode]').forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.authMode === mode)));
+  $("#auth-fields").hidden = local || mode === "confirm";
+  $("#auth-email-field").hidden = mode === "update";
+  $("#auth-email").required = !local && !["confirm", "update"].includes(mode);
+  $("#auth-password-field").hidden = mode === "forgot";
+  $("#auth-password").required = !local && ["signin", "signup", "update"].includes(mode);
+  $("#auth-password").autocomplete = freshPassword ? "new-password" : "current-password";
+  $("#auth-password-label").textContent = mode === "update" ? "Новый пароль" : "Пароль";
+  $("#auth-confirm-field").hidden = !freshPassword;
+  $("#auth-confirm").required = !local && freshPassword;
+  const help = local ? "Данные остаются в этом браузере. Это демоверсия без регистрации и защиты аккаунта паролем."
+    : mode === "signup" ? "Пароль — не менее 8 символов. Для входа потребуется подтвердить почту."
+    : mode === "update" ? "Аккаунт: " + (state.user?.email || "") + ". Новый пароль — не менее 8 символов."
+    : mode === "confirm" ? "Если письмо открылось в другом браузере, после подтверждения вернитесь сюда и войдите. Проверьте также папку «Спам»." : "";
+  $("#auth-help").textContent = help; $("#auth-help").hidden = !help;
+  const seconds = Math.max(0, Math.ceil((authUI.cooldown - Date.now()) / 1000));
+  $$("button, input", $("#auth")).forEach((el) => { el.disabled = authUI.busy; });
+  $("#auth-submit").textContent = authUI.busy ? "Подождите…" : submit;
+  $("#auth-submit").hidden = !local && mode === "confirm";
+  $("#auth-submit").disabled = authUI.busy || (!local && ["forgot", "signup"].includes(mode) && seconds > 0);
+  $("#auth-forgot").hidden = local || mode !== "signin";
+  $("#auth-back").hidden = local || ["signin", "signup"].includes(mode);
+  $("#auth-back").textContent = mode === "update" ? "Отменить восстановление" : "Вернуться ко входу";
+  $("#auth-resend").hidden = local || !authUI.resend;
+  $("#auth-resend").disabled = authUI.busy || seconds > 0;
+  $("#auth-resend").textContent = seconds ? "Отправить ещё раз через " + seconds + " с" : "Отправить подтверждение ещё раз";
+}
+function setAuthMode(mode) {
+  authUI.mode = mode; authUI.resend = mode === "confirm";
+  $("#auth-password").value = ""; $("#auth-confirm").value = "";
+  showErr("#auth-error", ""); showErr("#auth-notice", "");
+  renderAuth();
+}
+function emailCooldown() {
+  authUI.cooldown = Date.now() + 60000;
+  clearInterval(authTimer);
+  authTimer = setInterval(() => { renderAuth(); if (Date.now() >= authUI.cooldown) clearInterval(authTimer); }, 1000);
+}
+function resetAccount() {
+  accountGeneration++;
+  if (state.user) { clearDraft("order"); clearDraft("client"); }
+  state.user = null; state.data = { clients: [], orders: [], events: [] };
+  state.form = null; state.pending = null; state.clientId = null; state.search = ""; state.view = "today";
+  $("#client-search").value = "";
+  $("#auth-password").value = ""; $("#auth-confirm").value = "";
+  closeDialogs(); TG.guard(false);
+}
+function beginRecovery(user) {
+  resetAccount(); state.user = { id: user.id, email: user.email };
+  authUI.recovery = true; recoveryMarker(user.id);
+  clearAuthLocation(); showAuth("update");
+}
+async function handleAuthEvent(event, session) {
+  if (!authUI.ready) return;
+  if (event === "PASSWORD_RECOVERY" && session?.user) { beginRecovery(session.user); return; }
+  if (event === "SIGNED_OUT") {
+    authUI.pendingUser = null; authUI.recovery = false; state.store.recovery = false; recoveryMarker(null); resetAccount(); showAuth();
+  } else if (event === "SIGNED_IN" && session?.user) {
+    if (authUI.busy) { authUI.pendingUser = session.user; return; }
+    if (state.user?.id === session.user.id) return;
+    authUI.recovery = false; state.store.recovery = false; recoveryMarker(null);
+    resetAccount(); state.user = { id: session.user.id, email: session.user.email };
+    clearAuthLocation(); await enterApp();
+  }
+}
+async function runAuth(action) {
+  if (authUI.busy) return;
+  authUI.busy = true; showErr("#auth-error", ""); renderAuth();
+  try { await action(); }
+  catch (err) {
+    if (err?.code === "email_not_confirmed") authUI.resend = true;
+    if (err?.status === 429 || err?.code === "over_email_send_rate_limit") emailCooldown();
+    showErr("#auth-error", authError(err)); haptic("error");
+  } finally {
+    authUI.busy = false; renderAuth();
+    const user = authUI.pendingUser; authUI.pendingUser = null;
+    if (user) await handleAuthEvent("SIGNED_IN", { user });
+  }
+}
+function validAuthEmail() {
+  const input = $("#auth-email"); input.value = input.value.trim();
+  if (!input.value || !input.validity.valid) {
+    showErr("#auth-error", "Введите корректный email."); input.focus(); return false;
+  }
+  return true;
+}
+$$('[data-auth-mode]').forEach((b) => b.addEventListener("click", async () => {
+  if (authUI.busy) return;
+  if (authUI.recovery) { await logout(); return; }
+  setAuthMode(b.dataset.authMode);
+}));
+$("#auth-resend").addEventListener("click", () => {
+  if (authUI.busy || Date.now() < authUI.cooldown || !validAuthEmail()) return;
+  runAuth(async () => {
+    await state.store.resend($("#auth-email").value);
+    emailCooldown();
+    showErr("#auth-notice", "Если адрес ожидает подтверждения, мы отправили новое письмо. Проверьте почту и папку «Спам».");
+  });
+});
 $("#auth").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const email = $("#auth-email").value, pw = $("#auth-password").value, btn = $("#auth-submit");
-  if (!email.trim() || !pw) { showErr("#auth-error", "Введите email и пароль."); return; }
-  showErr("#auth-error", "");
-  await withBusy(btn, "Входим…", async () => {
-    try { state.user = await state.store.signIn(email, pw); haptic("success"); await enterApp(); }
-    catch (err) { showErr("#auth-error", err.message.startsWith("Не") ? err.message : "Не удалось войти. Проверьте связь и попробуйте снова."); haptic("error"); }
+  const mode = authUI.mode, local = state.store.mode === "local";
+  if (authUI.busy || (!local && mode === "confirm")) return;
+  if (!local && ["signup", "forgot"].includes(mode) && Date.now() < authUI.cooldown) return;
+  if (!local && mode !== "update" && !validAuthEmail()) return;
+  const email = $("#auth-email").value.trim(), password = $("#auth-password").value;
+  if (!local && mode !== "forgot") {
+    if (!password) { showErr("#auth-error", "Введите пароль."); $("#auth-password").focus(); return; }
+    if (["signup", "update"].includes(mode)) {
+      if (password.length < 8) { showErr("#auth-error", "Используйте пароль не короче 8 символов."); return; }
+      if (password !== $("#auth-confirm").value) { showErr("#auth-error", "Пароли не совпадают."); $("#auth-confirm").focus(); return; }
+    }
+  }
+  await runAuth(async () => {
+    showErr("#auth-notice", "");
+    if (local) { state.user = await state.store.enterDemo(); }
+    else if (mode === "forgot") {
+      await state.store.resetPassword(email); emailCooldown();
+      showErr("#auth-notice", "Если аккаунт с таким адресом существует, письмо со ссылкой для восстановления отправлено. Проверьте почту и папку «Спам»."); return;
+    } else if (mode === "signup") {
+      const data = await state.store.signUp(email, password);
+      if (!data.session) {
+        setAuthMode("confirm"); emailCooldown();
+        showErr("#auth-notice", "Если адрес доступен для регистрации, мы отправили письмо на " + email + ". После подтверждения войдите с вашим паролем."); return;
+      }
+      state.user = { id: data.session.user.id, email: data.session.user.email };
+    } else if (mode === "update") {
+      if (!authUI.recovery || !state.user) throw new Error("recovery_session_missing");
+      await state.store.updatePassword(password);
+      authUI.recovery = false; state.store.recovery = false; recoveryMarker(null);
+    } else { state.user = await state.store.signIn(email, password); }
+    $("#auth-password").value = ""; $("#auth-confirm").value = "";
+    clearAuthLocation(); haptic("success"); await enterApp();
+    if (mode === "update") toast("Пароль обновлён");
   });
 });
 async function logout() {
-  closeDialogs();
-  clearDraft("order"); clearDraft("client"); state.form = null;
-  await state.store.signOut();
-  state.user = null; state.data = { clients: [], orders: [], events: [] };
-  showAuth();
+  if (authUI.busy) return;
+  authUI.busy = true;
+  try {
+    await state.store.signOut();
+    authUI.recovery = false; state.store.recovery = false; recoveryMarker(null);
+    resetAccount(); clearAuthLocation(); showAuth();
+  } catch (err) {
+    if (!$("#auth").hidden) showErr("#auth-error", authError(err));
+    else toast("Не удалось выйти. Проверьте соединение и попробуйте ещё раз.", true);
+  } finally { authUI.busy = false; renderAuth(); }
 }
 
 /* ───────────── Запуск ───────────── */
@@ -2016,12 +2244,24 @@ function syncViewport(event = {}) {
   }
 }
 window.addEventListener("resize", () => syncViewport());
-function showAuth() { $("#loading").hidden = true; $("#app").hidden = true; $("#auth").hidden = false; TG.hideMain(); syncBack(); }
+function showAuth(mode = "signin") {
+  $("#loading").hidden = true; $("#app").hidden = true; $("#auth").hidden = false;
+  setAuthMode(mode); TG.hideMain(); syncBack();
+}
 async function enterApp() {
+  const uid = state.user?.id, generation = accountGeneration;
+  if (!uid || authUI.recovery) return;
   $("#loading").hidden = false; $("#auth").hidden = true;
+  $("#global-banner").hidden = true;
   try { await reload(); }
-  catch { $("#global-banner").hidden = false; $("#global-banner").textContent = "Не удалось загрузить данные. Проверьте подключение и обновите страницу."; }
-  state.store.logOpen(state.user.id).then(async () => { try { await reload(); if (state.view === "metrics") renderMetrics(); } catch {} });
+  catch {
+    if (state.user?.id !== uid || generation !== accountGeneration) return;
+    $("#global-banner").hidden = false; $("#global-banner").textContent = "Не удалось загрузить данные. Проверьте подключение и обновите страницу.";
+  }
+  if (state.user?.id !== uid || generation !== accountGeneration || authUI.recovery) return;
+  state.store.logOpen(uid).then(async () => {
+    try { if (state.user?.id === uid && generation === accountGeneration && await reload() && state.view === "metrics") renderMetrics(); } catch {}
+  }).catch(() => {});
   $("#loading").hidden = true; $("#app").hidden = false;
   const want = new URLSearchParams(location.search).get("view") || (inTelegram ? tg.initDataUnsafe?.start_param || "" : "");
   if (want === "funnel") state.clientsMode = "funnel";
@@ -2054,10 +2294,20 @@ async function boot() {
   applyTheme();
   const live = CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY;
   state.store = live ? new SupaStore(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY) : new LocalStore();
-  try { await state.store.init(); }
+  try { await state.store.init(handleAuthEvent); }
   catch { $("#loading").innerHTML = '<div class="banner">Не удалось подключиться к базе. Проверьте интернет и обновите страницу.</div>'; return; }
-  state.user = await state.store.getUser();
-  state.user ? enterApp() : showAuth();
+  try { state.user = await state.store.getUser(); }
+  catch { showAuth(); showErr("#auth-error", "Не удалось восстановить вход. Попробуйте войти снова."); authUI.ready = true; return; }
+  authUI.ready = true;
+  if (authCallback.error) {
+    resetAccount(); clearAuthLocation(); showAuth("forgot");
+    showErr("#auth-error", "Ссылка недействительна или устарела. Запросите новое письмо."); return;
+  }
+  if (state.user && (state.store.recovery || authCallback.recovery || recoveryMarker() === state.user.id)) {
+    beginRecovery(state.user); return;
+  }
+  recoveryMarker(null); clearAuthLocation();
+  state.user ? await enterApp() : showAuth();
 }
 boot();
 })();
