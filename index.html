@@ -253,7 +253,9 @@ h1,h2,h3,p{margin:0}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--surface);padding:4px;border-radius:99px;box-shadow:var(--shadow)}
 .seg button{border-radius:99px;padding:9px;font-weight:800;font-size:13.5px;color:var(--muted)}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--on-ink)}
-.money-summary{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:12px;font-size:clamp(17px,4.2vw,24px);line-height:1.25;color:var(--text);font-weight:700}
+.money-summary{position:relative;display:flex;gap:.55em;margin-top:12px;font-size:var(--money-summary-size,clamp(10px,4vw,24px));line-height:1.25;color:var(--text);font-weight:700}
+.money-summary-measure{position:absolute;inset:0 auto auto 0;width:0;height:0;overflow:hidden;visibility:hidden}
+.money-summary-measure>span{display:inline-flex;gap:.55em;font-size:24px}
 .money-summary span{white-space:nowrap}
 .money-summary b{font-weight:800}
 .chart{--chart-label:18px;--chart-date-label:32px;position:relative;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px;height:200px;margin-top:16px}
@@ -1373,20 +1375,36 @@ function renderMoneyDay(c, weekday, today, max) {
     '<span class="bars" aria-hidden="true">' + bars + '</span>' + label +
     '<button type="button" class="money-day" aria-label="' + esc(summary) + '"></button></div>';
 }
+function moneySummaryLabels(received, expected) {
+  return '<span>Получили: <b>' + money(received) + '</b></span><span>Ожидали: <b>' + money(expected) + '</b></span>';
+}
+function fitMoneySummary() {
+  const summary = $(".money-summary", moneyChart);
+  const sample = $(".money-summary-measure > span", moneyChart);
+  if (!summary?.clientWidth || !sample?.offsetWidth) return;
+  const fontSize = Math.min(24, Math.floor(240 * summary.clientWidth / sample.offsetWidth) / 10) + "px";
+  if (summary.style.getPropertyValue("--money-summary-size") !== fontSize) {
+    summary.style.setProperty("--money-summary-size", fontSize);
+  }
+}
 function renderMoneyChart() {
   const today = dayKey(), { days, cols, max, E, G } = moneyWeekData();
   const ticks = max
     ? Array.from({ length: 5 }, (_, i) => ({ top: i * 25, amount: max * (4 - i) / 4 }))
     : [{ top: 100, amount: 0 }];
   $("#money-range").textContent = shortDate(days[0]) + " – " + shortDate(days[6]);
-  $("#money-chart").innerHTML = '<div class="money-summary"><span>Получили: <b>' + money(G) + '</b></span><span>Ожидали: <b>' + money(E) + "</b></span></div>" +
+  $("#money-chart").innerHTML = '<div class="money-summary">' + moneySummaryLabels(G, E) + '<span class="money-summary-measure" aria-hidden="true"><span>' +
+    moneySummaryLabels(Math.max(G, 1000000), Math.max(E, 1000000)) + '</span></span></div>' +
     '<div class="chart" role="group" aria-label="Получено ' + money(G) + " из " + money(E) + '">' +
     '<div class="money-axis" aria-hidden="true">' + ticks.map((t) => '<span style="top:' + t.top + '%">' + (t.top === 0 ? money(t.amount) : fmtMoneyAxis.format(t.amount) + ' ₽') + '</span>').join("") + '</div>' +
     '<div class="money-plot"><div class="money-grid" aria-hidden="true">' + ticks.map((t) => '<i style="top:' + t.top + '%"></i>').join("") + '</div>' +
     cols.map((c, i) => renderMoneyDay(c, WD[i], today, max)).join("") + '</div><div class="money-tooltip" aria-hidden="true" hidden></div></div>' +
     '<div class="legend"><span><i style="background:repeating-linear-gradient(135deg,var(--hatch) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1px var(--hatch)"></i>ожидали</span><span><i style="background:var(--late)"></i>просрочено</span><span><i style="background:var(--lime-strong)"></i>получено</span></div>';
+  fitMoneySummary();
 }
 const moneyChart = $("#money-chart");
+new ResizeObserver(fitMoneySummary).observe(moneyChart);
+document.fonts?.ready.then(fitMoneySummary);
 function showMoneyTooltip(e) {
   const day = e.target.closest(".money-day"), tip = $(".money-tooltip", moneyChart);
   if (!tip) return;
