@@ -258,7 +258,7 @@ h1,h2,h3,p{margin:0}
 .money-summary-measure>span{display:inline-flex;gap:.55em;font-size:24px}
 .money-summary span{white-space:nowrap}
 .money-summary b{font-weight:800}
-.chart{--chart-label:18px;--chart-date-label:32px;position:relative;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px;height:200px;margin-top:16px}
+.chart{--chart-label:8px;--chart-date-label:32px;position:relative;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px;height:200px;margin-top:16px}
 .money-axis,.money-grid{position:relative;margin-block:var(--chart-label) var(--chart-date-label);align-self:stretch}
 .money-axis{display:grid;font-size:10px;font-weight:700;color:var(--muted);white-space:nowrap;min-width:5ch}
 .money-axis span{position:relative;grid-area:1/1;align-self:start;justify-self:end;transform:translateY(-50%)}
@@ -266,8 +266,7 @@ h1,h2,h3,p{margin:0}
 .money-grid i{position:absolute;inset-inline:0;border-top:1px solid var(--line)}
 .money-plot{position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;min-width:0}
 .col{position:relative;display:grid;grid-template-rows:var(--chart-label) minmax(0,1fr) var(--chart-date-label);justify-items:center;min-width:0}
-.col .pct{font-size:11.5px;font-weight:800;color:var(--muted)}
-.col .bars{display:flex;align-items:flex-end;justify-content:center;gap:2px;width:100%;max-width:52px;height:100%}
+.col .bars{grid-row:2;display:flex;align-items:flex-end;justify-content:center;gap:2px;width:100%;max-width:52px;height:100%}
 .money-day{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
 .money-bar{flex:0 1 calc(50% - 1px);border-radius:8px;overflow:hidden}
 .money-bar.actual{display:flex;flex-direction:column-reverse}
@@ -275,7 +274,7 @@ h1,h2,h3,p{margin:0}
 .money-received{background:var(--lime-strong)}
 .money-overdue{background:var(--late)}
 .col.is-today .money-received{background:var(--paid)}
-.col .lbl{align-self:end;display:grid;justify-items:center;gap:2px;line-height:1;font-size:12.5px;font-weight:700;color:var(--muted)}
+.col .lbl{grid-row:3;align-self:end;display:grid;justify-items:center;gap:2px;line-height:1;font-size:12.5px;font-weight:700;color:var(--muted)}
 .col .lbl time{font-size:10px;font-weight:600;color:var(--muted)}
 .col.is-today .lbl{color:var(--text);font-weight:800}
 .money-empty{display:grid;place-content:center;justify-items:center;gap:12px;min-height:180px;padding:16px;text-align:center;color:var(--muted);font-weight:700}
@@ -404,7 +403,7 @@ textarea.input{min-height:60px;resize:vertical}
   .hero h1{font-size:22px}.hero-ring{width:80px;height:80px}.hero-ring span{width:62px;height:62px}
   .tile .num{font-size:22px}.tile.big .num{font-size:27px}
   .two{grid-template-columns:1fr}
-  .chart{gap:5px}.col .pct{font-size:10px}
+  .chart{gap:5px}
 }
 @media (min-width:700px){.app{padding-top:24px}}
 
@@ -1370,11 +1369,13 @@ function expectedMoneyLabel(date, today = dayKey()) {
 function renderMoneyDay(c, weekday, today, max) {
   const col = "col" + (c.d === today ? " is-today" : "");
   const label = '<span class="lbl"><span>' + weekday + '</span><time datetime="' + c.d + '">' + Number(c.d.slice(-2)) + '</time></span>';
-  if (!c.e && !c.g) return '<div class="' + col + '"><span></span><span></span>' + label + '</div>';
+  if (!c.e && !c.g) return '<div class="' + col + '">' + label + '</div>';
 
   const amounts = [[expectedMoneyLabel(c.d, today), c.e], ["Получено", c.g], ["Просрочено", c.overdue]];
   const amountLines = amounts.filter(([, amount]) => amount > 0).map(([name, amount]) => name + ": " + money(amount));
-  const summary = [shortDate(c.d), ...amountLines, "Заказов: " + c.orderCount, "Заказов с просрочкой: " + c.overdueCount].join("\n");
+  const summaryLines = [shortDate(c.d), ...amountLines, "Заказов: " + c.orderCount];
+  if (c.overdueCount > 0) summaryLines.push("Заказов с просрочкой: " + c.overdueCount);
+  const summary = summaryLines.join("\n");
   const expected = c.e ? '<span class="money-bar exp" style="height:' + (100 * c.e / max) + '%"></span>' : "";
   const actual = c.g + c.overdue;
   const segments = [["money-received", c.g], ["money-overdue", c.overdue]]
@@ -1382,7 +1383,6 @@ function renderMoneyDay(c, weekday, today, max) {
     .map(([kind, amount]) => '<span class="' + kind + '" style="height:' + (100 * amount / actual) + '%"></span>').join("");
   const stacked = actual ? '<span class="money-bar actual" style="height:' + (100 * actual / max) + '%">' + segments + '</span>' : "";
   return '<div class="' + col + '">' +
-    '<span class="pct" aria-hidden="true">' + (c.e ? Math.round(100 * c.g / c.e) + "%" : "") + '</span>' +
     '<span class="bars" aria-hidden="true">' + expected + stacked + '</span>' + label +
     '<button type="button" class="money-day" aria-label="' + esc(summary) + '"></button></div>';
 }
