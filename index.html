@@ -654,7 +654,7 @@ details[open]>.event-summary .ico{transform:rotate(90deg)}
 </div>
 
 <!-- Заказ: создание и редактирование -->
-<dialog id="order-dialog" data-explicit-close aria-labelledby="order-dialog-title">
+<dialog id="order-dialog" aria-labelledby="order-dialog-title">
   <form id="order-form" class="sheet" method="dialog" novalidate>
     <div class="grip" aria-hidden="true"></div>
     <div class="sheet-h"><h2 id="order-dialog-title">Новый заказ</h2><button class="round" type="button" data-action="close" aria-label="Закрыть"><svg class="ico"><use href="#i-x"/></svg></button></div>
@@ -703,7 +703,7 @@ details[open]>.event-summary .ico{transform:rotate(90deg)}
 </dialog>
 
 <!-- Новый клиент -->
-<dialog id="client-dialog" data-explicit-close aria-labelledby="client-dialog-title">
+<dialog id="client-dialog" aria-labelledby="client-dialog-title">
   <form id="client-form" class="sheet" method="dialog" novalidate>
     <div class="grip" aria-hidden="true"></div>
     <div class="sheet-h"><h2 id="client-dialog-title">Новый клиент</h2><button class="round" type="button" data-action="close" aria-label="Закрыть"><svg class="ico"><use href="#i-x"/></svg></button></div>
@@ -726,10 +726,10 @@ details[open]>.event-summary .ico{transform:rotate(90deg)}
 </dialog>
 
 <!-- Вопрос о статусе -->
-<dialog id="confirm-dialog" data-explicit-close aria-labelledby="confirm-title">
+<dialog id="confirm-dialog" aria-labelledby="confirm-title">
   <form id="confirm-form" class="sheet" method="dialog">
     <div class="grip" aria-hidden="true"></div>
-    <div class="sheet-h"><div style="flex:1"><h2 id="confirm-title"></h2><p id="confirm-sub"></p></div><button class="round" type="button" data-action="close" aria-label="Закрыть"><svg class="ico"><use href="#i-x"/></svg></button></div>
+    <div class="sheet-h"><div style="flex:1"><h2 id="confirm-title"></h2><p id="confirm-sub"></p></div></div>
     <div class="sum-card" id="confirm-card"></div>
     <p class="form-error" id="confirm-error" role="alert" hidden></p>
     <div class="btn-row tg-hide">
@@ -1397,7 +1397,7 @@ function topDialog() { const open = $$("dialog[open]"); return open[open.length 
 function syncBack() {
   if (!inTelegram) return;
   const d = topDialog();
-  const canGoBack = d ? !d.hasAttribute("data-explicit-close") : state.view === "client" || state.view === "metrics";
+  const canGoBack = d?.id !== "order-dialog" && (d || state.view === "client" || state.view === "metrics");
   canGoBack ? tg.BackButton.show() : tg.BackButton.hide();
 }
 function syncMain() {
@@ -1417,21 +1417,23 @@ function openDialog(d) { if (!d.open) d.showModal(); syncBack(); syncMain(); }
 function closeDialogs() { $$("dialog[open]").forEach((d) => d.close()); }
 $$("dialog").forEach((d) => {
   d.addEventListener("close", () => { syncBack(); syncMain(); if (d.id === "order-dialog") TG.guard(false); });
-  if (d.hasAttribute("data-explicit-close")) {
-    d.addEventListener("cancel", (e) => e.preventDefault());
+  if (d.id === "order-dialog") {
+    d.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      dismissOrder(d);
+    });
   } else {
     d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
   }
 });
-function dismissDialog(d) {
-  if (!d) return;
-  if (d.id === "order-dialog") {
-    if (state.form?.mode === "create") clearDraft("order");
-    state.form = null;
-  } else if (d.id === "client-dialog") {
-    clearDraft("client");
+function dismissOrder(dialog) {
+  if (state.form?.mode === "create") {
+    const originalDraft = state.form.originalDraft;
+    if (originalDraft) writeDraft("order", originalDraft);
+    else clearDraft("order");
   }
-  d.close();
+  state.form = null;
+  dialog.close();
 }
 function setFieldError(form, name, sel, msg) {
   const f = form.elements.namedItem(name);
@@ -1502,7 +1504,7 @@ function openOrder(opts = {}) {
     const t = dayKey();
     state.form = edit
       ? { mode: "edit", orderId: edit.id, requestId: edit.request_id, attachments: [...(edit.attachments || [])], status: isTalk(edit) ? "negotiation" : "active", dirty: false }
-      : { mode: "create", orderId: null, requestId: uuid(), attachments: [], status: "active", dirty: false };
+      : { mode: "create", orderId: null, requestId: uuid(), attachments: [], status: "active", dirty: false, originalDraft: draft };
     if (edit) {
       form.elements.title.value = edit.title; form.elements.amount.value = rub.format(edit.amount);
       form.elements.due.value = edit.due_date; form.elements.payment.value = edit.payment_date; form.elements.note.value = edit.note || "";
@@ -1810,7 +1812,12 @@ document.addEventListener("click", (e) => {
   if (d.scroll) { const el = document.getElementById(d.scroll); if (el && !el.hidden) el.scrollIntoView({ behavior: "smooth", block: "start" }); }
   if (d.themeChoice) { safeStorage("set", "fcrm-theme", d.themeChoice); applyTheme(); haptic("select"); }
   switch (d.action) {
-    case "close": dismissDialog(b.closest("dialog")); break;
+    case "close": {
+      const dialog = b.closest("dialog");
+      if (dialog?.id === "order-dialog") dismissOrder(dialog);
+      else dialog?.close();
+      break;
+    }
     case "back": go("clients"); break;
     case "new-order": openOrder(); break;
     case "new-client": openClient(); break;
@@ -1900,7 +1907,7 @@ async function boot() {
     tg.BackButton.onClick(() => {
       const d = topDialog();
       if (d) {
-        if (!d.hasAttribute("data-explicit-close")) d.close();
+        if (d.id !== "order-dialog") d.close();
         return;
       }
       if (state.view === "client") go("clients");
