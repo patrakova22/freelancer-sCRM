@@ -4,9 +4,13 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
-    "test:auth": "playwright test tests/auth.spec.js"
+    "test:auth": "playwright test tests/auth.spec.js",
+    "test:browser": "playwright test --project=browser",
+    "test:db": "playwright test --project=database",
+    "test:known": "playwright test tests/database-known-issues.spec.js tests/export-known-issues.spec.js"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
     "@playwright/test": "1.65.2"
   }
 }
