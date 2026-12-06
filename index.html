@@ -1396,7 +1396,9 @@ function netMessage(err) {
 function topDialog() { const open = $$("dialog[open]"); return open[open.length - 1]; }
 function syncBack() {
   if (!inTelegram) return;
-  (state.view === "client" || state.view === "metrics" || topDialog()) ? tg.BackButton.show() : tg.BackButton.hide();
+  const d = topDialog();
+  const canGoBack = d?.id !== "order-dialog" && (d || state.view === "client" || state.view === "metrics");
+  canGoBack ? tg.BackButton.show() : tg.BackButton.hide();
 }
 function syncMain() {
   const d = topDialog();
@@ -1415,8 +1417,24 @@ function openDialog(d) { if (!d.open) d.showModal(); syncBack(); syncMain(); }
 function closeDialogs() { $$("dialog[open]").forEach((d) => d.close()); }
 $$("dialog").forEach((d) => {
   d.addEventListener("close", () => { syncBack(); syncMain(); if (d.id === "order-dialog") TG.guard(false); });
-  d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+  if (d.id === "order-dialog") {
+    d.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      dismissOrder(d);
+    });
+  } else {
+    d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+  }
 });
+function dismissOrder(dialog) {
+  if (state.form?.mode === "create") {
+    const originalDraft = state.form.originalDraft;
+    if (originalDraft) writeDraft("order", originalDraft);
+    else clearDraft("order");
+  }
+  state.form = null;
+  dialog.close();
+}
 function setFieldError(form, name, sel, msg) {
   const f = form.elements.namedItem(name);
   msg ? f.setAttribute("aria-invalid", "true") : f.removeAttribute("aria-invalid");
@@ -1486,7 +1504,7 @@ function openOrder(opts = {}) {
     const t = dayKey();
     state.form = edit
       ? { mode: "edit", orderId: edit.id, requestId: edit.request_id, attachments: [...(edit.attachments || [])], status: isTalk(edit) ? "negotiation" : "active", dirty: false }
-      : { mode: "create", orderId: null, requestId: uuid(), attachments: [], status: "active", dirty: false };
+      : { mode: "create", orderId: null, requestId: uuid(), attachments: [], status: "active", dirty: false, originalDraft: draft };
     if (edit) {
       form.elements.title.value = edit.title; form.elements.amount.value = rub.format(edit.amount);
       form.elements.due.value = edit.due_date; form.elements.payment.value = edit.payment_date; form.elements.note.value = edit.note || "";
@@ -1794,7 +1812,12 @@ document.addEventListener("click", (e) => {
   if (d.scroll) { const el = document.getElementById(d.scroll); if (el && !el.hidden) el.scrollIntoView({ behavior: "smooth", block: "start" }); }
   if (d.themeChoice) { safeStorage("set", "fcrm-theme", d.themeChoice); applyTheme(); haptic("select"); }
   switch (d.action) {
-    case "close": b.closest("dialog")?.close(); break;
+    case "close": {
+      const dialog = b.closest("dialog");
+      if (dialog?.id === "order-dialog") dismissOrder(dialog);
+      else dialog?.close();
+      break;
+    }
     case "back": go("clients"); break;
     case "new-order": openOrder(); break;
     case "new-client": openClient(); break;
@@ -1881,7 +1904,15 @@ async function boot() {
       tg.onEvent("safeAreaChanged", syncViewport);
       tg.onEvent("contentSafeAreaChanged", syncViewport);
     }
-    tg.BackButton.onClick(() => { const d = topDialog(); if (d) d.close(); else if (state.view === "client") go("clients"); else if (state.view === "metrics") go("today"); });
+    tg.BackButton.onClick(() => {
+      const d = topDialog();
+      if (d) {
+        if (d.id !== "order-dialog") d.close();
+        return;
+      }
+      if (state.view === "client") go("clients");
+      else if (state.view === "metrics") go("today");
+    });
     try { if (tgVersion("6.10")) { tg.SettingsButton.onClick(openMenu); tg.SettingsButton.show(); } } catch {}
   }
   syncViewport();
