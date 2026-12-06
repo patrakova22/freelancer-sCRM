@@ -1356,8 +1356,9 @@ function moneyWeekData() {
   const cols = days.map((d) => {
     const orders = live.filter((o) => o.payment_date === d);
     const e = orders.reduce((sum, o) => sum + o.amount, 0);
-    const g = orders.filter((o) => o.paid_at).reduce((sum, o) => sum + o.amount, 0);
-    return { d, e, g, overdue: d < today ? e - g : 0 };
+    const paid = orders.filter((o) => o.paid_at);
+    const g = paid.reduce((sum, o) => sum + o.amount, 0);
+    return { d, e, g, overdue: d < today ? e - g : 0, orderCount: orders.length, overdueCount: d < today ? orders.length - paid.length : 0 };
   });
   const max = Math.max(0, ...cols.map((c) => Math.max(c.e, c.g + c.overdue))), E = cols.reduce((s, c) => s + c.e, 0), G = cols.reduce((s, c) => s + c.g, 0);
   return { days, cols, max, E, G };
@@ -1372,7 +1373,8 @@ function renderMoneyDay(c, weekday, today, max) {
   if (!c.e && !c.g) return '<div class="' + col + '"><span></span><span></span>' + label + '</div>';
 
   const amounts = [[expectedMoneyLabel(c.d, today), c.e], ["Получено", c.g], ["Просрочено", c.overdue]];
-  const summary = [shortDate(c.d), ...amounts.filter(([, amount]) => amount > 0).map(([name, amount]) => name + ": " + money(amount))].join("\n");
+  const amountLines = amounts.filter(([, amount]) => amount > 0).map(([name, amount]) => name + ": " + money(amount));
+  const summary = [shortDate(c.d), ...amountLines, "Заказов: " + c.orderCount, "Заказов с просрочкой: " + c.overdueCount].join("\n");
   const expected = c.e ? '<span class="money-bar exp" style="height:' + (100 * c.e / max) + '%"></span>' : "";
   const actual = c.g + c.overdue;
   const segments = [["money-received", c.g], ["money-overdue", c.overdue]]
@@ -1427,9 +1429,11 @@ function showMoneyTooltip(e) {
 
   const chartBounds = day.closest(".chart").getBoundingClientRect();
   const bars = [...day.parentElement.querySelectorAll(".money-bar")].map((bar) => bar.getBoundingClientRect());
-  const usePointer = e.type === "pointerover" || e.type === "pointermove" || (e.type === "click" && e.detail > 0);
-  const distance = (bar) => usePointer ? Math.abs(e.clientX - (bar.left + bar.right) / 2) : bar.top;
-  const anchor = bars.reduce((best, bar) => distance(bar) < distance(best) ? bar : best);
+  const anchor = {
+    left: Math.min(...bars.map((bar) => bar.left)),
+    right: Math.max(...bars.map((bar) => bar.right)),
+    top: Math.min(...bars.map((bar) => bar.top))
+  };
   tip.textContent = day.getAttribute("aria-label");
 
   const gap = 6, width = tip.offsetWidth, height = tip.offsetHeight;
@@ -1446,9 +1450,6 @@ function hideMoneyTooltip() {
   if (tip) tip.hidden = true;
 }
 moneyChart.addEventListener("pointerover", (e) => { if (e.pointerType === "mouse") showMoneyTooltip(e); });
-moneyChart.addEventListener("pointermove", (e) => {
-  if (e.pointerType === "mouse" && e.target.closest(".money-day")) showMoneyTooltip(e);
-});
 moneyChart.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hideMoneyTooltip(); });
 moneyChart.addEventListener("focusin", showMoneyTooltip);
 moneyChart.addEventListener("focusout", hideMoneyTooltip);
