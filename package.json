@@ -7,7 +7,7 @@
     "test:auth": "playwright test tests/auth.spec.js",
     "test:browser": "playwright test --project=browser",
     "test:db": "playwright test --project=database",
-    "test:known": "playwright test tests/database-known-issues.spec.js tests/export-known-issues.spec.js"
+    "test:regressions": "playwright test tests/database-regressions.spec.js tests/export-regressions.spec.js"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.1",

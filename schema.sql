@@ -51,6 +51,14 @@ alter table public.orders drop constraint if exists orders_attachments_check;
 alter table public.orders add constraint orders_attachments_check
   check (jsonb_typeof(attachments) = 'array' and jsonb_array_length(attachments) <= 20);
 alter table public.orders add column if not exists updated_at timestamptz not null default now();
+-- Переговоры не могут иметь фактические отметки. NOT VALID сохраняет старые
+-- противоречивые записи, но проверяет каждую новую и изменяемую строку.
+alter table public.orders drop constraint if exists orders_stage_marks_check;
+alter table public.orders add constraint orders_stage_marks_check check (
+  status <> 'negotiation' or (
+    delivered_at is null and delivered_on is null and paid_at is null and paid_on is null
+  )
+) not valid;
 
 create table if not exists public.events (
   id          uuid primary key default gen_random_uuid(),
@@ -113,6 +121,7 @@ drop policy if exists events_insert on public.events;
 create policy events_select on public.events for select to authenticated using (owner_id = auth.uid());
 create policy events_insert on public.events for insert to authenticated
   with check (owner_id = auth.uid()
+    and (client_id is null or exists (select 1 from public.clients c where c.id = client_id and c.owner_id = auth.uid()))
     and (order_id is null or exists (select 1 from public.orders o where o.id = order_id and o.owner_id = auth.uid())));
 -- Политик на удаление нет: журнал событий и записи из приложения не удаляются.
 
@@ -122,7 +131,8 @@ create policy events_insert on public.events for insert to authenticated
 
 insert into storage.buckets (id, name, public, file_size_limit)
 values ('attachments', 'attachments', false, 10485760)   -- до 10 МБ на файл
-on conflict (id) do nothing;
+on conflict (id) do update
+  set public = excluded.public, file_size_limit = excluded.file_size_limit;
 
 drop policy if exists attachments_select on storage.objects;
 drop policy if exists attachments_insert on storage.objects;
@@ -193,6 +203,9 @@ begin
 
   v_deliver := coalesce(p_delivered, v_old.delivered_at is not null);
   v_pay     := coalesce(p_paid,      v_old.paid_at is not null);
+  if coalesce(p_status, v_old.status) = 'negotiation' and (v_deliver or v_pay) then
+    raise exception 'stage_conflict';
+  end if;
 
   update public.orders set
     client_id    = p_client_id,
@@ -236,26 +249,40 @@ declare
   v_order public.orders;
   v_type text;
 begin
-  if p_kind = 'paid' then
-    update public.orders set paid_at = now(), paid_on = p_local_day, updated_at = now()
-    where id = p_order_id and owner_id = auth.uid() and paid_at is null returning * into v_order;
-    v_type := 'payment_marked';
-  elsif p_kind = 'delivered' then
-    update public.orders set delivered_at = now(), delivered_on = p_local_day, updated_at = now()
-    where id = p_order_id and owner_id = auth.uid() and delivered_at is null returning * into v_order;
-    v_type := 'order_delivered';
-  elsif p_kind = 'started' then
-    update public.orders set status = 'active', updated_at = now()
-    where id = p_order_id and owner_id = auth.uid() and status = 'negotiation' returning * into v_order;
-    v_type := 'order_started';
-  else
+  -- Проверка этапа и изменение выполняются под одной блокировкой строки.
+  select * into v_order from public.orders where id = p_order_id and owner_id = auth.uid() for update;
+  if v_order.id is null then raise exception 'order_not_found'; end if;
+  if p_kind is null or p_kind not in ('started', 'delivered', 'paid') then
     raise exception 'unknown_kind';
   end if;
 
-  if v_order.id is null then
-    select * into v_order from public.orders where id = p_order_id and owner_id = auth.uid();
-    if v_order.id is null then raise exception 'order_not_found'; end if;
+  -- Уже выполненное действие остаётся безопасным повтором, без нового события.
+  if (p_kind = 'paid' and v_order.paid_at is not null)
+    or (p_kind = 'delivered' and v_order.delivered_at is not null)
+    or (p_kind = 'started' and (v_order.status <> 'negotiation'
+      or v_order.delivered_at is not null or v_order.paid_at is not null)) then
     return v_order;
+  end if;
+
+  if (p_kind = 'paid' and v_order.delivered_at is null)
+    or (p_kind = 'delivered' and v_order.status = 'negotiation' and v_order.paid_at is null) then
+    raise exception 'stage_conflict';
+  end if;
+
+  -- У старых противоречивых записей этап определяется фактическими отметками,
+  -- как в интерфейсе. При следующем допустимом действии нормализуем status.
+  if p_kind = 'paid' then
+    update public.orders set status = 'active', paid_at = now(), paid_on = p_local_day, updated_at = now()
+    where id = p_order_id and owner_id = auth.uid() returning * into v_order;
+    v_type := 'payment_marked';
+  elsif p_kind = 'delivered' then
+    update public.orders set status = 'active', delivered_at = now(), delivered_on = p_local_day, updated_at = now()
+    where id = p_order_id and owner_id = auth.uid() returning * into v_order;
+    v_type := 'order_delivered';
+  else
+    update public.orders set status = 'active', updated_at = now()
+    where id = p_order_id and owner_id = auth.uid() returning * into v_order;
+    v_type := 'order_started';
   end if;
 
   insert into public.events (order_id, client_id, type, local_day, is_demo)

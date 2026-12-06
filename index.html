@@ -1912,6 +1912,14 @@ async function openAttachment(orderId, attId) {
     } else TG.open(url);
   } catch { toast("Не удалось открыть файл. Проверьте связь.", true); }
 }
+function csvCell(value) {
+  const text = String(value);
+  // CSV-кавычки защищают разделители, но не запрещают формулы в таблицах.
+  // Проверяем также пробелы/управляющие символы перед формулой и full-width знаки.
+  const leading = text.replace(/^[\s\u0000-\u001f\u007f-\u009f]+/u, "");
+  const literal = /^[=+\-@＝＋－＠]/u.test(leading) || /^[\t\r\n]/u.test(text) ? "'" + text : text;
+  return '"' + literal.replace(/"/g, '""') + '"';
+}
 function exportCsv() {
   const formatDate = new Intl.DateTimeFormat("ru-RU", {
     day: "2-digit", month: "2-digit", year: "numeric",
@@ -1923,7 +1931,7 @@ function exportCsv() {
       const localDate = Number.isNaN(date.getTime()) ? "" : formatDate.format(date).replace(", ", " ");
       return [localDate, EVENT_LABELS[e.type] || e.type, e.order_id || "", orderById(e.order_id)?.title || "", clientById(e.client_id)?.name || ""];
     }));
-  const csv = rows.map((r) => r.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(",")).join("\n");
+  const csv = rows.map((r) => r.map(csvCell).join(",")).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
   a.download = "events-" + dayKey() + ".csv"; a.click();
