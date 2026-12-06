@@ -681,6 +681,7 @@ details[open]>.event-summary .ico{transform:rotate(90deg)}
           <button class="btn" type="button" data-action="add-file"><svg class="ico"><use href="#i-clip"/></svg>Файл</button>
           <input type="file" id="file-input" multiple hidden>
         </div>
+        <p class="help" id="file-limit"></p>
         <div class="link-row" id="link-row" hidden>
           <label class="sr" for="link-input">Адрес ссылки</label>
           <input class="input" id="link-input" type="url" inputmode="url" placeholder="https://figma.com/…" autocomplete="off">
@@ -835,7 +836,8 @@ function haptic(kind, style) { try { if (!inTelegram) return; const h = tg.Hapti
 function safeStorage(op, key, value) { try { return op === "get" ? localStorage.getItem(key) : localStorage.setItem(key, value); } catch { return null; } }
 const svg = (id, cls = "ico") => '<svg class="' + cls + '" aria-hidden="true"><use href="#' + id + '"/></svg>';
 function fileSize(n) { return n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " МБ" : Math.max(1, Math.round(n / 1024)) + " КБ"; }
-function safeName(n) { return String(n).replace(/[^\p{L}\p{N}._-]+/gu, "_").slice(-80) || "file"; }
+function fileLimitMb(mode) { return LIMITS[mode] / (1024 * 1024); }
+function safeName(n) { return String(n).replace(/[^A-Za-z0-9._-]+/g, "_").slice(-80) || "file"; }
 function normalizeUrl(v) {
   let s = v.trim(); if (!s) return null;
   if (!/^https?:\/\//i.test(s)) s = "https://" + s;
@@ -1455,6 +1457,7 @@ function setStage(v) {
   $$("[data-stage]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.stage === v)));
 }
 function openOrder(opts = {}) {
+  $("#file-limit").textContent = "До " + fileLimitMb(state.store.mode) + " МБ на файл";
   const form = $("#order-form"), edit = opts.orderId ? orderById(opts.orderId) : null;
   if (!state.data.clients.length) { openClient({ thenOrder: true }); return; }
   const keep = !edit && state.form?.mode === "create" && state.form.dirty;
