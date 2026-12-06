@@ -278,7 +278,9 @@ h1,h2,h3,p{margin:0}
 .col .lbl{align-self:end;display:grid;justify-items:center;gap:2px;line-height:1;font-size:12.5px;font-weight:700;color:var(--muted)}
 .col .lbl time{font-size:10px;font-weight:600;color:var(--muted)}
 .col.is-today .lbl{color:var(--text);font-weight:800}
-.money-tooltip{position:absolute;z-index:2;top:calc(-1 * var(--chart-label));left:50%;transform:translateX(-50%);width:max-content;max-width:100%;padding:5px 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--text);box-shadow:var(--shadow);font-size:12px;font-weight:800;text-align:start;white-space:pre-line;pointer-events:none}
+.money-empty{display:grid;place-content:center;justify-items:center;gap:12px;min-height:180px;padding:16px;text-align:center;color:var(--muted);font-weight:700}
+.money-empty span{font-size:52px;line-height:1}
+.money-tooltip{position:absolute;z-index:2;top:0;left:0;width:max-content;max-width:100%;padding:5px 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--text);box-shadow:var(--shadow);font-size:12px;font-weight:800;text-align:start;white-space:pre-line;pointer-events:none}
 .legend{display:flex;gap:14px;font-size:12.5px;font-weight:700;color:var(--muted);margin-top:12px;flex-wrap:wrap}
 .legend i{font-style:normal;display:inline-block;width:12px;height:12px;border-radius:4px;vertical-align:-2px;margin-right:6px}
 .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -1393,10 +1395,14 @@ function fitMoneySummary() {
 }
 function renderMoneyChart() {
   const today = dayKey(), { days, cols, max, E, G } = moneyWeekData();
+  $("#money-range").textContent = shortDate(days[0]) + " – " + shortDate(days[6]);
+  if (!max && days[6] < today) {
+    $("#money-chart").innerHTML = '<div class="money-empty"><span aria-hidden="true">💸</span><p>На этой неделе оплат не было</p></div>';
+    return;
+  }
   const ticks = max
     ? Array.from({ length: 5 }, (_, i) => ({ top: i * 25, amount: max * (4 - i) / 4 }))
     : [{ top: 100, amount: 0 }];
-  $("#money-range").textContent = shortDate(days[0]) + " – " + shortDate(days[6]);
   $("#money-chart").innerHTML = '<div class="money-summary">' + moneySummaryLabels(G, E) + '<span class="money-summary-measure" aria-hidden="true"><span>' +
     moneySummaryLabels(Math.max(G, 1000000), Math.max(E, 1000000)) + '</span></span></div>' +
     '<div class="chart" role="group" aria-label="Получено ' + money(G) + " из " + money(E) + '">' +
@@ -1412,14 +1418,33 @@ document.fonts?.ready.then(fitMoneySummary);
 function showMoneyTooltip(e) {
   const day = e.target.closest(".money-day"), tip = $(".money-tooltip", moneyChart);
   if (!tip) return;
-  if (day) tip.textContent = day.getAttribute("aria-label");
   tip.hidden = !day;
+  if (!day) return;
+
+  const chartBounds = day.closest(".chart").getBoundingClientRect();
+  const bars = [...day.parentElement.querySelectorAll(".money-bar")].map((bar) => bar.getBoundingClientRect());
+  const usePointer = e.type === "pointerover" || e.type === "pointermove" || (e.type === "click" && e.detail > 0);
+  const distance = (bar) => usePointer ? Math.abs(e.clientX - (bar.left + bar.right) / 2) : bar.top;
+  const anchor = bars.reduce((best, bar) => distance(bar) < distance(best) ? bar : best);
+  tip.textContent = day.getAttribute("aria-label");
+
+  const gap = 6, width = tip.offsetWidth, height = tip.offsetHeight;
+  const right = anchor.right - chartBounds.left + gap;
+  const left = anchor.left - chartBounds.left - width - gap;
+  const beside = right + width <= chartBounds.width || left >= 0;
+  const x = right + width <= chartBounds.width ? right : left >= 0 ? left : (anchor.left + anchor.right - width) / 2 - chartBounds.left;
+  const y = anchor.top - chartBounds.top - (beside ? 0 : height + gap);
+  tip.style.left = Math.max(0, Math.min(x, chartBounds.width - width)) + "px";
+  tip.style.top = Math.max(0, Math.min(y, chartBounds.height - height)) + "px";
 }
 function hideMoneyTooltip() {
   const tip = $(".money-tooltip", moneyChart);
   if (tip) tip.hidden = true;
 }
 moneyChart.addEventListener("pointerover", (e) => { if (e.pointerType === "mouse") showMoneyTooltip(e); });
+moneyChart.addEventListener("pointermove", (e) => {
+  if (e.pointerType === "mouse" && e.target.closest(".money-day")) showMoneyTooltip(e);
+});
 moneyChart.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hideMoneyTooltip(); });
 moneyChart.addEventListener("focusin", showMoneyTooltip);
 moneyChart.addEventListener("focusout", hideMoneyTooltip);
