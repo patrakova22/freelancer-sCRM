@@ -688,6 +688,8 @@ details[open]>.event-summary .ico{transform:rotate(90deg)}
           <button class="btn btn-ink btn-sm" type="button" data-action="save-link">Добавить</button>
         </div>
         <p class="err" id="att-error" hidden></p>
+        <p class="err" id="file-size-error" role="alert" hidden></p>
+        <button class="btn btn-sm" type="button" data-action="discard-oversize-file" id="discard-oversize-file" hidden>Продолжить без этого файла</button>
       </div>
     </div>
     <div class="group" id="status-group" hidden>
@@ -1115,12 +1117,12 @@ function computeMetrics() {
 /* ───────────── Telegram ───────────── */
 const TG = {
   handler: null,
-  setMain(text, handler, color) {
+  setMain(text, handler, color, active = true) {
     if (!inTelegram) return;
     const mb = tg.MainButton, cs = getComputedStyle(document.documentElement);
     if (this.handler) mb.offClick(this.handler);
     this.handler = handler;
-    mb.setParams({ text, color: color || cs.getPropertyValue("--ink").trim(), text_color: cs.getPropertyValue("--on-ink").trim(), is_active: true, is_visible: true });
+    mb.setParams({ text, color: color || cs.getPropertyValue("--ink").trim(), text_color: cs.getPropertyValue("--on-ink").trim(), is_active: active, is_visible: true });
     mb.onClick(handler);
   },
   hideMain() { if (!inTelegram) return; if (this.handler) tg.MainButton.offClick(this.handler); this.handler = null; tg.MainButton.hideProgress(); tg.MainButton.hide(); },
@@ -1398,7 +1400,7 @@ function syncBack() {
 function syncMain() {
   const d = topDialog();
   if (!d) { TG.hideMain(); return; }
-  if (d.id === "order-dialog") TG.setMain(state.form?.mode === "edit" ? "Сохранить изменения" : "Сохранить заказ", () => $("#order-form").requestSubmit());
+  if (d.id === "order-dialog") TG.setMain(state.form?.mode === "edit" ? "Сохранить изменения" : "Сохранить заказ", () => $("#order-form").requestSubmit(), undefined, !$("#order-submit").disabled);
   else if (d.id === "client-dialog") TG.setMain("Сохранить клиента", () => $("#client-form").requestSubmit());
   else if (d.id === "confirm-dialog") TG.setMain($("#confirm-submit").textContent, () => $("#confirm-form").requestSubmit(), getComputedStyle(document.documentElement).getPropertyValue("--paid").trim());
   else TG.hideMain();
@@ -1444,6 +1446,17 @@ function saveClientDraft() {
   if (!state.user || !$("#client-dialog").open) return;
   writeDraft("client", { requestId: form.dataset.requestId, kind: form.dataset.kind,
     ...Object.fromEntries(["name", "source", "contact", "note"].map((k) => [k, f[k].value])) });
+}
+function orderSaveBlocked(form = state.form) {
+  return Boolean(form?.fileSizeError || form?.preparingFiles);
+}
+function syncOrderAttachmentValidation() {
+  const error = state.form?.fileSizeError;
+  showErr("#file-size-error", error);
+  $("#discard-oversize-file").hidden = !error;
+  $("#file-input").disabled = Boolean(state.form?.preparingFiles);
+  $("#order-submit").disabled = orderSaveBlocked();
+  if (topDialog()?.id === "order-dialog") syncMain();
 }
 function renderFormAtts() {
   const f = state.form;
@@ -1499,6 +1512,7 @@ function openOrder(opts = {}) {
   draftNote.textContent = draft?.pendingFiles?.length ? "Добавьте файлы повторно: " + draft.pendingFiles.join(", ") + ". Текст черновика восстановлен." : "";
   $("#link-row").hidden = true; $("#link-input").value = "";
   renderFormAtts();
+  syncOrderAttachmentValidation();
   openDialog($("#order-dialog"));
   haptic("impact", "light");
   if (!edit) setTimeout(() => form.elements.title.focus(), 80);
@@ -1511,13 +1525,42 @@ $("#order-form").elements.client.addEventListener("change", (e) => {
 });
 $("#file-input").addEventListener("change", async (e) => {
   const files = [...e.target.files]; e.target.value = "";
-  showErr("#att-error", "");
-  for (const file of files) {
-    if (state.form.attachments.length >= LIMITS.count) { showErr("#att-error", "Можно прикрепить до 20 файлов и ссылок."); break; }
-    try { state.form.attachments.push(await state.store.prepareFile(file)); markDirty(); }
-    catch (err) { showErr("#att-error", err.message); }
+  const form = state.form;
+  if (!form || !files.length || form.preparingFiles || ($("#order-submit").disabled && !form.fileSizeError)) return;
+  const store = state.store;
+  const oversized = files.find((file) => file.size > LIMITS[store.mode]);
+  if (oversized) {
+    form.fileSizeError = "Файл «" + oversized.name + "» превышает " + fileLimitMb(store.mode) + " МБ. Выберите другой файл или продолжите без него.";
+    syncOrderAttachmentValidation();
+    haptic("error");
+    return;
   }
-  renderFormAtts();
+  showErr("#att-error", "");
+  form.preparingFiles = true;
+  syncOrderAttachmentValidation();
+  let added = 0;
+  try {
+    for (const file of files) {
+      if (form.attachments.length >= LIMITS.count) { showErr("#att-error", "Можно прикрепить до 20 файлов и ссылок."); break; }
+      try {
+        const attachment = await store.prepareFile(file);
+        if (state.form !== form) return;
+        form.attachments.push(attachment);
+        added++;
+        markDirty();
+      } catch (err) {
+        if (state.form !== form) return;
+        showErr("#att-error", err.message);
+      }
+    }
+  } finally {
+    form.preparingFiles = false;
+    if (state.form === form) {
+      if (added === files.length) form.fileSizeError = "";
+      renderFormAtts();
+      syncOrderAttachmentValidation();
+    }
+  }
 });
 function addLink() {
   const url = normalizeUrl($("#link-input").value);
@@ -1532,7 +1575,7 @@ $("#link-input").addEventListener("keydown", (e) => { if (e.key === "Enter") { e
 $("#order-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const form = e.currentTarget, f = form.elements, btn = $("#order-submit"), st = state.form;
-  if (btn.disabled || !st) return;
+  if (btn.disabled || !st || orderSaveBlocked(st)) return;
   const title = f.title.value.trim();
   const raw = f.amount.value.replace(/[\s ₽]/g, "").replace(",", ".");
   const amount = Number(raw);
@@ -1742,7 +1785,13 @@ document.addEventListener("click", (e) => {
     case "new-client": openClient(); break;
     case "add-link": $("#link-row").hidden = false; $("#link-input").focus(); break;
     case "save-link": addLink(); break;
-    case "add-file": $("#file-input").click(); break;
+    case "add-file": if (!$("#order-submit").disabled || state.form?.fileSizeError) $("#file-input").click(); break;
+    case "discard-oversize-file":
+      if (state.form && !state.form.preparingFiles) {
+        state.form.fileSizeError = "";
+        syncOrderAttachmentValidation();
+      }
+      break;
     case "export": exportCsv(); break;
     case "logout": logout(); break;
     case "menu": openMenu(); break;
