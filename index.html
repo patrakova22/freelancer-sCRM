@@ -697,6 +697,7 @@ details[open]>.event-summary .ico{transform:rotate(90deg)}
     <div class="sheet-h"><h2 id="order-dialog-title">Новый заказ</h2><button class="round" type="button" data-action="close" aria-label="Закрыть"><svg class="ico"><use href="#i-x"/></svg></button></div>
     <div class="group">
       <div class="field"><label for="order-client">Клиент</label><select class="input" id="order-client" name="client"></select><p class="err" id="client-error" hidden></p></div>
+      <div class="field"><label for="order-source">Источник заказа</label><select class="input" id="order-source" name="source"><option value="exchange">Биржа</option><option value="chat">Переписка</option><option value="referral">Рекомендация</option><option value="other">Другое</option></select></div>
       <div class="field"><label for="order-title">Что сделать</label><input class="input" id="order-title" name="title" maxlength="120" autocomplete="off" placeholder="Редизайн лендинга" aria-describedby="title-error"><p class="err" id="title-error" hidden></p></div>
       <div class="field"><label for="order-amount">Сумма, ₽</label><input class="input" id="order-amount" name="amount" inputmode="numeric" autocomplete="off" placeholder="24 000" aria-describedby="amount-error"><p class="err" id="amount-error" hidden></p></div>
       <div class="field"><label id="stage-label">Этап</label>
@@ -891,6 +892,15 @@ class LocalStore {
   read() {
     let db = null;
     try { db = JSON.parse(localStorage.getItem(this.key)); } catch {}
+    let migrated = false;
+    for (const order of db?.orders || []) {
+      if (order.source == null) {
+        const source = db.clients?.find((c) => c.id === order.client_id && c.owner_id === order.owner_id)?.source;
+        order.source = Object.hasOwn(SOURCES, source) ? source : "other";
+        migrated = true;
+      }
+    }
+    if (migrated) this.write(db);
     return db?.users ? db : { users: [], session: null, clients: [], orders: [], events: [] };
   }
   write(db) {
@@ -940,7 +950,7 @@ class LocalStore {
     if (!db.clients.some((c) => c.id === o.clientId && c.owner_id === uid)) throw new Error("forbidden");
     const now = new Date().toISOString();
     const row = { id: uuid(), owner_id: uid, client_id: o.clientId, request_id: o.requestId, title: o.title, amount: o.amount, due_date: o.dueDate, payment_date: o.paymentDate,
-      note: o.note || null, status: o.status, attachments: o.attachments, delivered_at: null, delivered_on: null, paid_at: null, paid_on: null, is_demo: false, created_at: now, updated_at: now };
+      source: o.source, note: o.note || null, status: o.status, attachments: o.attachments, delivered_at: null, delivered_on: null, paid_at: null, paid_on: null, is_demo: false, created_at: now, updated_at: now };
     db.orders.push(row);
     this.event(db, uid, { type: "order_created", order_id: row.id, client_id: row.client_id });
     this.write(db);
@@ -952,7 +962,7 @@ class LocalStore {
     if (!o || !db.clients.some((c) => c.id === p.clientId && c.owner_id === uid)) throw new Error("forbidden");
     checkOrderStage(p.status, p.delivered, p.paid);
     const before = { status: o.status, delivered: Boolean(o.delivered_at), paid: Boolean(o.paid_at) }, now = new Date().toISOString(), day = dayKey();
-    Object.assign(o, { client_id: p.clientId, title: p.title, amount: p.amount, due_date: p.dueDate, payment_date: p.paymentDate, note: p.note || null, status: p.status, attachments: p.attachments, updated_at: now });
+    Object.assign(o, { client_id: p.clientId, source: p.source, title: p.title, amount: p.amount, due_date: p.dueDate, payment_date: p.paymentDate, note: p.note || null, status: p.status, attachments: p.attachments, updated_at: now });
     if (p.delivered && !o.delivered_at) { o.delivered_at = now; o.delivered_on = day; } else if (!p.delivered) { o.delivered_at = null; o.delivered_on = null; }
     if (p.paid && !o.paid_at) { o.paid_at = now; o.paid_on = day; } else if (!p.paid) { o.paid_at = null; o.paid_on = null; }
     const ev = (type) => this.event(db, uid, { type, order_id: o.id, client_id: o.client_id });
@@ -1050,12 +1060,12 @@ class SupaStore {
   }
   async createOrder(uid, o) {
     return this.check(await this.sb.rpc("create_order", { p_request_id: o.requestId, p_client_id: o.clientId, p_title: o.title, p_amount: o.amount,
-      p_due_date: o.dueDate, p_payment_date: o.paymentDate, p_note: o.note || "", p_status: o.status, p_attachments: o.attachments, p_local_day: dayKey() }));
+      p_due_date: o.dueDate, p_payment_date: o.paymentDate, p_note: o.note || "", p_status: o.status, p_attachments: o.attachments, p_local_day: dayKey(), p_source: o.source }));
   }
   async updateOrder(uid, id, p) {
     checkOrderStage(p.status, p.delivered, p.paid);
     return this.check(await this.sb.rpc("update_order", { p_order_id: id, p_client_id: p.clientId, p_title: p.title, p_amount: p.amount, p_due_date: p.dueDate,
-      p_payment_date: p.paymentDate, p_note: p.note || "", p_status: p.status, p_attachments: p.attachments, p_delivered: p.delivered, p_paid: p.paid, p_local_day: dayKey() }));
+      p_payment_date: p.paymentDate, p_note: p.note || "", p_status: p.status, p_attachments: p.attachments, p_delivered: p.delivered, p_paid: p.paid, p_local_day: dayKey(), p_source: p.source }));
   }
   async mark(uid, id, kind) { return this.check(await this.sb.rpc("mark_order", { p_order_id: id, p_kind: kind, p_local_day: dayKey() })); }
   async logOpen() { try { await this.sb.rpc("log_app_open", { p_local_day: dayKey() }); } catch {} }
@@ -1151,7 +1161,7 @@ function computeMetrics() {
   const srcKeys = Object.keys(SOURCES);
   const sourceTotals = Object.fromEntries(srcKeys.map((k) => [k, { k, n: 0, sum: 0 }]));
   for (const order of orders) {
-    const source = clientById(order.client_id)?.source;
+    const source = order.source;
     const entry = sourceTotals[Object.hasOwn(sourceTotals, source) ? source : "other"];
     entry.n++;
     entry.sum += order.amount;
@@ -1195,7 +1205,7 @@ function computeMetrics() {
     head: ["Заказ", "Клиент", "Сумма", "Ставка", "Налог"], rows: paidNow.map((o) => [o.title, nameOf(o), money(o.amount), Math.round(taxRate(o) * 100) + "%", money(o.amount * taxRate(o))]) });
   list.push({ id: "sources", title: "Откуда заказы", wide: true, bySrc, total: orders.length,
     what: "Какая доля заказов пришла с каждого канала: биржи, переписки, рекомендаций.",
-    how: "Число заказов клиентов с этим источником, деленное на все заказы. Рядом — сумма этих заказов.",
+    how: "Число заказов с выбранным источником, деленное на все заказы. Рядом — сумма этих заказов.",
 
     head: ["Источник", "Заказов", "Доля", "Сумма"], rows: bySrc.map((x) => [SOURCES[x.k], String(x.n), x.share, money(x.sum)]) });
   return { today, list, events };
@@ -1644,8 +1654,8 @@ function writeDraft(kind, data) {
 function saveOrderDraft() {
   if (!state.user || state.form?.mode !== "create" || !state.form.dirty) return;
   const f = $("#order-form").elements, atts = state.form.attachments;
-  const fields = Object.fromEntries(["title", "amount", "due", "payment", "note"].map((k) => [k, f[k].value]));
-  writeDraft("order", { ...fields, requestId: state.form.requestId, clientId: f.client.value, status: state.form.status,
+  const fields = Object.fromEntries(["title", "amount", "due", "payment", "note", "source"].map((k) => [k, f[k].value]));
+  writeDraft("order", { ...fields, sourceChosen: state.form.sourceChosen, requestId: state.form.requestId, clientId: f.client.value, status: state.form.status,
     attachments: atts.filter((a) => !a.file), pendingFiles: [...new Set([...(state.form.pendingFiles || []), ...atts.filter((a) => a.file).map((a) => a.name)])] });
 }
 function saveClientDraft() {
@@ -1712,6 +1722,14 @@ function openOrder(opts = {}) {
   sel.innerHTML = state.data.clients.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + "</option>").join("") + '<option value="__new">+ Новый клиент…</option>';
   sel.value = edit ? edit.client_id : opts.clientId || draft?.clientId || (state.view === "client" ? state.clientId : "") || sel.dataset.last || state.data.clients[0].id;
   if (!sel.value) sel.value = state.data.clients[0].id;
+  if (!keep) {
+    const source = edit?.source ?? draft?.source ?? clientById(sel.value)?.source;
+    form.elements.source.value = Object.hasOwn(SOURCES, source) ? source : "other";
+    state.form.sourceChosen = Boolean(edit || (draft?.sourceChosen ?? draft?.source));
+  } else if (!state.form.sourceChosen) {
+    const source = clientById(sel.value)?.source;
+    form.elements.source.value = Object.hasOwn(SOURCES, source) ? source : "other";
+  }
   ["title", "amount", "due", "payment"].forEach((n) => setFieldError(form, n, "#" + n + "-error", ""));
   ["#client-error", "#order-error", "#att-error"].forEach((s) => showErr(s, ""));
   const draftNote = $("#order-draft-note");
@@ -1726,9 +1744,17 @@ function openOrder(opts = {}) {
 }
 function markDirty() { if (state.form) { state.form.dirty = true; TG.guard(true); saveOrderDraft(); } }
 $("#order-form").addEventListener("input", markDirty);
+$("#order-source").addEventListener("change", () => { state.form.sourceChosen = true; markDirty(); });
 $("#order-form").elements.client.addEventListener("change", (e) => {
   if (e.target.value === "__new") { $("#order-dialog").close(); openClient({ thenOrder: true }); }
-  else e.target.dataset.last = e.target.value;
+  else {
+    e.target.dataset.last = e.target.value;
+    if (state.form.mode === "create" && !state.form.sourceChosen) {
+      const source = clientById(e.target.value)?.source;
+      $("#order-source").value = Object.hasOwn(SOURCES, source) ? source : "other";
+    }
+    markDirty();
+  }
 });
 $("#file-input").addEventListener("change", async (e) => {
   const files = [...e.target.files]; e.target.value = "";
@@ -1805,7 +1831,7 @@ $("#order-form").addEventListener("submit", async (e) => {
       const folder = st.orderId || st.requestId;
       const attachments = await state.store.upload(state.user.id, folder, st.attachments);
       st.attachments = attachments;
-      const payload = { clientId, title, amount, dueDate: f.due.value, paymentDate: f.payment.value, note: f.note.value.trim(), status: st.status, attachments };
+      const payload = { clientId, source: f.source.value, title, amount, dueDate: f.due.value, paymentDate: f.payment.value, note: f.note.value.trim(), status: st.status, attachments };
       const row = st.mode === "edit"
         ? await state.store.updateOrder(state.user.id, st.orderId, { ...payload, delivered: $("#order-delivered").checked, paid: $("#order-paid").checked })
         : await state.store.createOrder(state.user.id, { ...payload, requestId: st.requestId });

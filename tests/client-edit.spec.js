@@ -14,7 +14,7 @@ async function saveClient(page) {
 test("editing a client preserves identity, orders, source, payer kind and the new-client draft", async ({ page, app }) => {
   const original = client({ kind: "company", source: "referral", note: "Старая заметка", created_at: "2026-01-01T10:00:00Z" });
   const draft = JSON.stringify({ version: 1, name: "Новый клиент в черновике", requestId: "draft-operation", contact: "@draft" });
-  await local(app, page, { clients: [original], orders: [order()] }, { storage: { "fcrm-draft-client-alice": draft } });
+  await local(app, page, { clients: [original], orders: [order({ source: "chat" })] }, { storage: { "fcrm-draft-client-alice": draft } });
   await openClient(page); await editClient(page);
   await expect(page.locator("#client-name")).toHaveValue("Анна");
   await expect(page.locator("#client-contact")).toHaveValue("@anna");
@@ -30,7 +30,7 @@ test("editing a client preserves identity, orders, source, payer kind and the ne
   await expect(page.locator("#client-hero .note")).toHaveText("Новая заметка");
   const saved = await db(page);
   expect(saved.clients).toEqual([{ ...original, name: "Анна Петрова", contact: "@new_contact", note: "Новая заметка" }]);
-  expect(saved.orders).toEqual([order()]);
+  expect(saved.orders).toEqual([order({ source: "chat" })]);
   expect(saved.events.filter(e => e.type === "client_created")).toEqual([]);
   expect(await page.evaluate(() => localStorage.getItem("fcrm-draft-client-alice"))).toBe(draft);
   await page.reload(); await openClient(page);

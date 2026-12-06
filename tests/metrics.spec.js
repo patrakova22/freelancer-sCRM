@@ -57,7 +57,7 @@ test("NPD tax uses actual payment month and payer kind; USN and disabled tax per
   await expect(page.locator('[data-metric="tax"]')).toHaveCount(0);
 });
 
-test("source shares use client sources, total exactly 100 percent, and include unknown sources in other", async ({ page, app }) => {
+test("legacy order sources migrate from clients and shares total exactly 100 percent", async ({ page, app }) => {
   await local(app, page, { clients: [client({ source: "exchange" }), client({ id: "b", source: "chat" }), client({ id: "c", source: "unknown" })], orders: [
     order({ amount: 100 }), order({ id: "b", client_id: "b", amount: 200 }), order({ id: "c", client_id: "c", amount: 300 })
   ] });

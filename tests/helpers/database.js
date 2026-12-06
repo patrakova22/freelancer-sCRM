@@ -72,11 +72,11 @@ export async function rejected(pg, sql, params, code) {
 }
 export async function createOrder(pg, overrides = {}) {
   const o = { request: ids.request, client: ids.client, title: " Landing ", amount: 12500, due: "2026-12-10", payment: "2026-12-12", note: "  Note  ", status: "negotiation", attachments: [], day: "2026-12-09", ...overrides };
-  return (await pg.query("SELECT * FROM public.create_order($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", [o.request, o.client, o.title, o.amount, o.due, o.payment, o.note, o.status, JSON.stringify(o.attachments), o.day])).rows[0];
+  return (await pg.query("SELECT * FROM public.create_order($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)", [o.request, o.client, o.title, o.amount, o.due, o.payment, o.note, o.status, JSON.stringify(o.attachments), o.day, o.source ?? null])).rows[0];
 }
 export async function updateOrder(pg, id, overrides = {}) {
   const o = { client: ids.client, title: "Edited", amount: 12000, due: "2026-12-10", payment: "2026-12-12", note: "", status: "active", attachments: [], delivered: null, paid: null, day: "2026-12-10", ...overrides };
-  return (await pg.query("SELECT * FROM public.update_order($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)", [id, o.client, o.title, o.amount, o.due, o.payment, o.note, o.status, JSON.stringify(o.attachments), o.delivered, o.paid, o.day])).rows[0];
+  return (await pg.query("SELECT * FROM public.update_order($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)", [id, o.client, o.title, o.amount, o.due, o.payment, o.note, o.status, JSON.stringify(o.attachments), o.delivered, o.paid, o.day, o.source ?? null])).rows[0];
 }
 export const mark = async (pg, id, kind, day = "2026-12-09") => (await pg.query("SELECT * FROM public.mark_order($1,$2,$3)", [id, kind, day])).rows[0];
 export const eventTypes = async (pg, id) => (await pg.query("SELECT type FROM public.events WHERE order_id = $1 ORDER BY type", [id])).rows.map(r => r.type);
