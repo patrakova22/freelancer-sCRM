@@ -1083,33 +1083,33 @@ function computeMetrics() {
       note: "В " + monthPrep(m1) + ": " + ordPrev.length + " " + plural(ordPrev.length, "заказ", "заказа", "заказов") + ", " + cliPrev.length + " " + plural(cliPrev.length, "клиент", "клиента", "клиентов"),
       what: "Сколько заказов в CRM всего и сколько заказов и клиентов добавилось в текущем месяце.",
       how: "Всего — число заказов. Прирост — заказы и клиенты, созданные с 1-го числа текущего месяца; рядом то же число за прошлый месяц.",
-      src: "Таблицы <code>orders</code> и <code>clients</code>, поле <code>created_at</code>.",
+
       head: ["Месяц", "Заказов", "Клиентов"], rows: [[monthName(m0), String(ordNow.length), String(cliNow.length)], [monthName(m1), String(ordPrev.length), String(cliPrev.length)]] },
-    { id: "late", title: "Просрочено оплат", value: late.length, hint: "на " + money(lateSum),
+    { id: "late", title: "Просрочено оплат", value: late.length, hint: "на " + money(lateSum), details: "Просроченная сумма: " + money(lateSum),
       what: "Заказы в работе, по которым ожидаемая дата оплаты прошла, а оплата не отмечена.",
       how: "Заказы не на этапе переговоров, где оплата не отмечена и ожидаемая дата раньше сегодняшней. Сумма — их общая стоимость.",
-      src: "Таблица <code>orders</code>: <code>status</code>, <code>paid_at</code>, <code>payment_date</code>, <code>amount</code>.",
+
       head: ["Заказ", "Клиент", "Сумма", "Ждали"], rows: late.map((o) => [o.title, nameOf(o), money(o.amount), shortDate(o.payment_date)]) },
     { id: "delivered", title: "Сдано в срок", value: pct(onTime.length, delivered.length), hint: onTime.length + " из " + delivered.length + " " + plural(delivered.length, "работы", "работ", "работ"),
       what: "Какая доля сданных работ отмечена сданной не позже срока.",
       how: "Сданные заказы, где дата отметки ≤ срока сдачи, деленные на все сданные заказы.",
-      src: "Таблица <code>orders</code>: <code>delivered_on</code>, <code>due_date</code>.",
+
       head: ["Заказ", "Срок", "Сдано"], rows: delivered.map((o) => [o.title, shortDate(o.due_date), shortDate(o.delivered_on)]) },
-    { id: "days", title: "Активных дней", value: days.length, hint: "дней с действиями в CRM",
+    { id: "days", title: "Активных дней", value: days.length, hint: "Дней с действиями в CRM: " + days.length,
       what: "В сколько разных дней вы открывали CRM или что-то в ней меняли.",
-      how: "Число разных дат среди всех событий.", src: "Таблица <code>events</code>, поле <code>local_day</code>.",
+      how: "Число разных дат среди всех событий.",
       head: ["День", "Событий"], rows: days.slice(-14).reverse().map((d) => [shortDate(d), String(events.filter((e) => e.local_day === d).length)]) }
   ];
-  if (regime !== "none") list.push({ id: "tax", title: "Налог за " + monthName(m0), value: money(tax), hint: "заплатить до " + deadline,
+  if (regime !== "none") list.push({ id: "tax", title: "Налог за " + monthName(m0), value: money(tax), hint: "Заплатить до " + deadline,
     note: regimeText + " · предварительный расчет",
     what: "Сколько налога придется заплатить с денег, отмеченных полученными в этом месяце. Сейчас это расчет по ставкам; позже — сверка с приложением «Мой налог».",
     how: regime === "usn6" ? "6% от суммы каждого заказа, оплата которого отмечена в текущем месяце." : "4% от оплат физлиц и 6% от оплат компаний и ИП (тип плательщика — в карточке клиента), по заказам, оплата которых отмечена в текущем месяце. Налоговый вычет не учитывается.",
-    src: "Таблицы <code>orders</code> (<code>paid_on</code>, <code>amount</code>) и <code>clients</code> (<code>kind</code>). Режим — в профиле.",
+
     head: ["Заказ", "Клиент", "Сумма", "Ставка", "Налог"], rows: paidNow.map((o) => [o.title, nameOf(o), money(o.amount), Math.round(taxRate(o) * 100) + "%", money(o.amount * taxRate(o))]) });
   list.push({ id: "sources", title: "Откуда заказы", wide: true, bySrc, total: orders.length,
     what: "Какая доля заказов пришла с каждого канала: биржи, переписки, рекомендаций.",
     how: "Число заказов клиентов с этим источником, деленное на все заказы. Рядом — сумма этих заказов.",
-    src: "Таблицы <code>orders</code> и <code>clients</code> (поле <code>source</code>).",
+
     head: ["Источник", "Заказов", "Доля", "Сумма"], rows: bySrc.map((x) => [SOURCES[x.k], String(x.n), pct(x.n, orders.length), money(x.sum)]) });
   return { today, list, events };
 }
@@ -1743,13 +1743,14 @@ function openMetric(id) {
     x = { title: "Деньги недели", value: money(G),
       what: "Ожидаемые и отмеченные полученными оплаты за " + shortDate(days[0]) + " – " + shortDate(days[6]) + ".",
       how: "Заказы распределены по ожидаемой дате оплаты. В «Получено» входят заказы с отметкой об оплате, даже если фактическая оплата была в другой день. Переговоры не учитываются.",
-      src: "Таблица <code>orders</code>: <code>payment_date</code>, <code>paid_at</code>, <code>amount</code>, <code>status</code>.",
+
       head: ["День", "Ожидали", "Получено"], rows: cols.map((c) => [shortDate(c.d), money(c.e), money(c.g)]) };
   }
   if (!x) return;
   $("#metric-title").textContent = x.title + (x.value !== undefined ? ": " + x.value : "");
-  $("#metric-body").innerHTML = (x.hint || x.note ? '<div><dt>Подробности</dt><dd>' + [x.hint, x.note].filter(Boolean).map(esc).join("<br>") + '</dd></div>' : "") +
-    "<div><dt>Что показывает</dt><dd>" + x.what + "</dd></div><div><dt>Как считается</dt><dd>" + x.how + "</dd></div><div><dt>Откуда данные</dt><dd>" + x.src + "</dd></div>" +
+  const details = x.details ?? x.hint;
+  $("#metric-body").innerHTML = (details || x.note ? '<div><dt>Подробности</dt><dd>' + [details, x.note].filter(Boolean).map(esc).join("<br>") + '</dd></div>' : "") +
+    "<div><dt>Что показывает</dt><dd>" + x.what + "</dd></div><div><dt>Как считается</dt><dd>" + x.how + "</dd></div>" +
     '<div style="background:none;padding:0"><dt style="margin:4px 0 8px">Записи · ' + x.rows.length + '</dt><div class="recon">' +
     (x.rows.length ? "<table><thead><tr>" + x.head.map((h) => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" + x.rows.map((r) => "<tr>" + r.map((c) => "<td>" + esc(c) + "</td>").join("") + "</tr>").join("") + "</tbody></table>" : '<p class="empty" style="padding:12px">Записей нет.</p>') + "</div></div>";
   openDialog($("#metric-dialog"));
