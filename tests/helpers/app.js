@@ -80,11 +80,12 @@ export function createClient(url, key, config) {
       }
     },
     from(table) {
-      let payload = null, filter = {};
-      const run = () => respond(table + (payload ? '.insert' : '.select'), { values: payload, filter });
+      let payload = null, operation = 'select', filter = {};
+      const run = () => respond(table + '.' + operation, { values: payload, filter });
       return {
         select() { return this; },
-        insert(values) { payload = values; return this; },
+        insert(values) { payload = values; operation = 'insert'; return this; },
+        update(values) { payload = values; operation = 'update'; return this; },
         eq(key, value) { filter[key] = value; return this; },
         maybeSingle: run, single: run,
         then(resolve, reject) { return run().then(resolve, reject); },

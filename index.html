@@ -236,6 +236,7 @@ h1,h2,h3,p{margin:0}
 /* Карточка клиента */
 .c-hero{border-radius:var(--r-xl);padding:18px;display:grid;gap:14px}
 .c-hero .row1{display:flex;gap:12px;align-items:center}
+.c-hero .round{color:var(--text);align-self:flex-start}
 .c-hero .ava{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:18px;background:rgba(255,255,255,.22);flex:none}
 .c-hero.t-volt .ava,.c-hero.t-peri .ava{background:rgba(0,0,0,.08)}
 .c-hero h1{font-size:22px;font-weight:800;line-height:1.15;letter-spacing:-.01em;overflow-wrap:anywhere}
@@ -738,20 +739,20 @@ details[open]>.event-summary .ico{transform:rotate(90deg)}
   </form>
 </dialog>
 
-<!-- Новый клиент -->
+<!-- Клиент: создание и редактирование -->
 <dialog id="client-dialog" aria-labelledby="client-dialog-title">
   <form id="client-form" class="sheet" method="dialog" novalidate>
     <div class="grip" aria-hidden="true"></div>
     <div class="sheet-h"><h2 id="client-dialog-title">Новый клиент</h2><button class="round" type="button" data-action="close" aria-label="Закрыть"><svg class="ico"><use href="#i-x"/></svg></button></div>
     <div class="group">
       <div class="field"><label for="client-name">Имя или компания</label><input class="input" id="client-name" name="name" maxlength="80" autocomplete="off" placeholder="Анна Леонова" aria-describedby="name-error"><p class="err" id="name-error" hidden></p></div>
-      <div class="field"><label id="kind-label">Кто платит</label>
+      <div class="field" id="client-kind-field"><label id="kind-label">Кто платит</label>
         <div class="kind-seg" role="group" aria-labelledby="kind-label">
           <button type="button" data-kind="person">Физлицо</button>
           <button type="button" data-kind="company">Компания или ИП</button>
         </div>
       </div>
-      <div class="field"><label for="client-source">Откуда пришел</label><select class="input" id="client-source" name="source"><option value="exchange">Фриланс-биржа</option><option value="chat">Переписка в мессенджере</option><option value="referral">По рекомендации</option><option value="other">Другое</option></select></div>
+      <div class="field" id="client-source-field"><label for="client-source">Откуда пришел</label><select class="input" id="client-source" name="source"><option value="exchange">Фриланс-биржа</option><option value="chat">Переписка в мессенджере</option><option value="referral">По рекомендации</option><option value="other">Другое</option></select></div>
       <div class="field"><label for="client-contact">Контакт <span class="opt">необязательно</span></label><input class="input" id="client-contact" name="contact" maxlength="120" autocomplete="off" placeholder="@username или профиль на бирже"></div>
       <div class="field"><label for="client-note">Заметка <span class="opt">необязательно</span></label><textarea class="input" id="client-note" name="note" maxlength="500"></textarea></div>
     </div>
@@ -925,6 +926,13 @@ class LocalStore {
     this.write(db);
     return row;
   }
+  async updateClient(uid, id, c) {
+    const db = this.read(), row = db.clients.find((x) => x.id === id && x.owner_id === uid);
+    if (!row) throw new Error("forbidden");
+    Object.assign(row, { name: c.name, contact: c.contact || null, note: c.note || null });
+    this.write(db);
+    return row;
+  }
   async createOrder(uid, o) {
     const db = this.read();
     const existing = db.orders.find((x) => x.owner_id === uid && x.request_id === o.requestId);
@@ -1031,6 +1039,13 @@ class SupaStore {
     }
     const event = await this.sb.from("events").insert({ id, type: "client_created", client_id: row.id, local_day: dayKey() });
     if (event.error && event.error.code !== "23505") this.check(event);
+    return row;
+  }
+  async updateClient(uid, id, c) {
+    const row = this.check(await this.sb.from("clients")
+      .update({ name: c.name, contact: c.contact || null, note: c.note || null })
+      .eq("id", id).eq("owner_id", uid).select("*").maybeSingle());
+    if (!row) throw new Error("forbidden");
     return row;
   }
   async createOrder(uid, o) {
@@ -1376,8 +1391,8 @@ function renderClient() {
   const os = state.data.orders.filter((o) => o.client_id === c.id).sort((a, b) => rank[stageOf(a)] - rank[stageOf(b)] || a.payment_date.localeCompare(b.payment_date));
   const paid = os.filter((o) => o.paid_at).reduce((s, o) => s + o.amount, 0);
   const waiting = os.filter((o) => !o.paid_at && !isTalk(o)).reduce((s, o) => s + o.amount, 0);
-  $("#client-hero").innerHTML = '<section class="c-hero ' + toneFor(c.id) + '"><div class="row1"><span class="ava">' + esc(initials(c.name)) + '</span><div style="min-width:0"><h1 id="h-client" tabindex="-1">' + esc(c.name) + "</h1><p>" +
-    esc(SOURCES[c.source] || "") + " · " + (c.kind === "company" ? "компания или ИП" : "физлицо") + (c.contact ? " · " + esc(c.contact) : "") + "</p></div></div>" +
+  $("#client-hero").innerHTML = '<section class="c-hero ' + toneFor(c.id) + '"><div class="row1"><span class="ava">' + esc(initials(c.name)) + '</span><div style="min-width:0;flex:1"><h1 id="h-client" tabindex="-1">' + esc(c.name) + "</h1><p>" +
+    esc(SOURCES[c.source] || "") + " · " + (c.kind === "company" ? "компания или ИП" : "физлицо") + (c.contact ? " · " + esc(c.contact) : "") + '</p></div><button class="round" type="button" data-action="edit-client" aria-label="Изменить клиента" title="Изменить клиента">' + svg("i-edit") + "</button></div>" +
     (c.note ? '<p class="note">' + esc(c.note) + "</p>" : "") +
     '<dl class="c-stats"><div><dt>Заказов</dt><dd>' + os.length + "</dd></div><div><dt>Получено</dt><dd>" + money(paid) + "</dd></div><div><dt>Ждем</dt><dd>" + money(waiting) + "</dd></div></dl></section>";
   $("#client-orders").innerHTML = os.length ? os.map((o) => orderCard(o, today, { note: true })).join("") : '<p class="empty">У клиента пока нет заказов.</p>';
@@ -1577,7 +1592,7 @@ function syncMain() {
       if (canSave()) $("#order-form").requestSubmit();
     }, undefined, canSave());
   }
-  else if (d.id === "client-dialog") TG.setMain("Сохранить клиента", () => $("#client-form").requestSubmit());
+  else if (d.id === "client-dialog") TG.setMain($("#client-form").dataset.clientId ? "Сохранить изменения" : "Сохранить клиента", () => $("#client-form").requestSubmit());
   else if (d.id === "confirm-dialog") TG.setMain($("#confirm-submit").textContent, () => $("#confirm-form").requestSubmit(), getComputedStyle(document.documentElement).getPropertyValue("--paid").trim());
   else TG.hideMain();
 }
@@ -1635,7 +1650,7 @@ function saveOrderDraft() {
 }
 function saveClientDraft() {
   const form = $("#client-form"), f = form.elements;
-  if (!state.user || !$("#client-dialog").open) return;
+  if (!state.user || !$("#client-dialog").open || form.dataset.clientId) return;
   writeDraft("client", { requestId: form.dataset.requestId, kind: form.dataset.kind,
     ...Object.fromEntries(["name", "source", "contact", "note"].map((k) => [k, f[k].value])) });
 }
@@ -1810,13 +1825,22 @@ $("#order-form").addEventListener("submit", async (e) => {
 function setKind(v) { $("#client-form").dataset.kind = v; $$("[data-kind]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === v))); }
 function openClient(opts = {}) {
   const form = $("#client-form");
-  const draft = readDraft("client");
-  form.reset(); form.dataset.thenOrder = opts.thenOrder ? "1" : ""; setKind("person");
-  form.dataset.requestId = draft?.requestId || uuid();
-  if (draft) {
-    ["name", "source", "contact", "note"].forEach((k) => { if (typeof draft[k] === "string") form.elements[k].value = draft[k]; });
-    setKind(draft.kind === "company" ? "company" : "person");
+  if ($("#client-submit").disabled) { toast("Дождитесь сохранения клиента."); return; }
+  const edit = opts.clientId ? clientById(opts.clientId) : null;
+  if (opts.clientId && !edit) { toast("Клиент не найден.", true); return; }
+  const draft = edit ? null : readDraft("client"), values = edit || draft;
+  form.reset(); form.dataset.clientId = edit?.id || "";
+  form.dataset.thenOrder = !edit && opts.thenOrder ? "1" : ""; setKind("person");
+  form.dataset.requestId = edit ? "" : draft?.requestId || uuid();
+  if (values) {
+    ["name", "source", "contact", "note"].forEach((k) => { if (typeof values[k] === "string") form.elements[k].value = values[k]; });
+    setKind(values.kind === "company" ? "company" : "person");
   }
+  $("#client-dialog-title").textContent = edit ? "Изменить клиента" : "Новый клиент";
+  $("#client-submit").textContent = edit ? "Сохранить изменения" : "Сохранить клиента";
+  $("#client-kind-field").hidden = Boolean(edit); $("#client-source-field").hidden = Boolean(edit);
+  form.elements.source.disabled = Boolean(edit);
+  $$("[data-kind]", form).forEach((b) => { b.disabled = Boolean(edit); });
   $("#client-draft-note").hidden = true;
   setFieldError(form, "name", "#name-error", ""); showErr("#client-form-error", "");
   openDialog($("#client-dialog"));
@@ -1827,22 +1851,31 @@ $("#client-form").addEventListener("change", saveClientDraft);
 $("#client-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const form = e.currentTarget, f = form.elements, btn = $("#client-submit");
-  if (btn.disabled) return;
+  if (btn.disabled || !state.user) return;
+  const uid = state.user.id, generation = accountGeneration, store = state.store;
+  const editId = form.dataset.clientId, thenOrder = form.dataset.thenOrder;
+  const currentAccount = () => state.user?.id === uid && accountGeneration === generation;
   const name = f.name.value.trim();
   setFieldError(form, "name", "#name-error", name ? "" : "Введите имя клиента.");
   if (!name) { f.name.focus(); haptic("error"); return; }
+  const fields = { name, contact: f.contact.value.trim(), note: f.note.value.trim() };
   showErr("#client-form-error", "");
   await withBusy(btn, "Сохраняем…", async () => {
     try {
       saveClientDraft();
-      const row = await state.store.createClient(state.user.id, { requestId: form.dataset.requestId, name, kind: form.dataset.kind || "person", source: f.source.value, contact: f.contact.value.trim(), note: f.note.value.trim() });
+      const row = editId
+        ? await store.updateClient(uid, editId, fields)
+        : await store.createClient(uid, { ...fields, requestId: form.dataset.requestId, kind: form.dataset.kind || "person", source: f.source.value });
+      if (!currentAccount()) return;
       await reload();
-      clearDraft("client");
+      if (!currentAccount()) return;
+      if (!editId) clearDraft("client");
+      if (!$("#client-dialog").open) { render(); return; }
       $("#client-dialog").close();
       haptic("success");
-      if (form.dataset.thenOrder) { $("#order-form").elements.client.dataset.last = row.id; openOrder({ clientId: row.id }); }
-      else { go("client", { clientId: row.id }); toast("Клиент добавлен"); }
-    } catch (err) { showErr("#client-form-error", netMessage(err)); haptic("error"); }
+      if (thenOrder) { $("#order-form").elements.client.dataset.last = row.id; openOrder({ clientId: row.id }); }
+      else { go("client", { clientId: row.id }); toast(editId ? "Изменения сохранены" : "Клиент добавлен"); }
+    } catch (err) { if (currentAccount()) { showErr("#client-form-error", netMessage(err)); haptic("error"); } }
   });
 });
 
@@ -2004,6 +2037,7 @@ document.addEventListener("click", (e) => {
     case "back": go("clients"); break;
     case "new-order": openOrder(); break;
     case "new-client": openClient(); break;
+    case "edit-client": openClient({ clientId: state.clientId }); break;
     case "add-link": $("#link-row").hidden = false; $("#link-input").focus(); break;
     case "save-link": addLink(); break;
     case "add-file": if (!$("#order-submit").disabled || state.form?.fileSizeError) $("#file-input").click(); break;
