@@ -1056,6 +1056,19 @@ function taxRate(o) {
 }
 
 /* ───────────── Метрики ───────────── */
+function roundSourceShares(counts) {
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  if (!total) return counts.map(() => "—");
+
+  const shares = counts.map((count, index) => {
+    const numerator = count * 100;
+    return { index, percent: Math.floor(numerator / total), remainder: numerator % total };
+  });
+  const remaining = 100 - shares.reduce((sum, share) => sum + share.percent, 0);
+  const ranked = [...shares].sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+  ranked.slice(0, remaining).forEach((share) => { share.percent += 1; });
+  return shares.map((share) => share.percent + "%");
+}
 function computeMetrics() {
   const today = dayKey(), m0 = today.slice(0, 7), m1 = prevMonth(m0);
   const { orders, events, clients } = state.data;
@@ -1071,7 +1084,16 @@ function computeMetrics() {
   const paidNow = orders.filter((o) => o.paid_on && o.paid_on.slice(0, 7) === m0);
   const tax = paidNow.reduce((s, o) => s + o.amount * taxRate(o), 0);
   const srcKeys = Object.keys(SOURCES);
-  const bySrc = srcKeys.map((k) => { const os = orders.filter((o) => (clientById(o.client_id)?.source || "other") === k); return { k, n: os.length, sum: os.reduce((s, o) => s + o.amount, 0) }; });
+  const sourceTotals = Object.fromEntries(srcKeys.map((k) => [k, { k, n: 0, sum: 0 }]));
+  for (const order of orders) {
+    const source = clientById(order.client_id)?.source;
+    const entry = sourceTotals[Object.hasOwn(sourceTotals, source) ? source : "other"];
+    entry.n++;
+    entry.sum += order.amount;
+  }
+  const bySrc = srcKeys.map((k) => sourceTotals[k]);
+  const sourceShares = roundSourceShares(bySrc.map((entry) => entry.n));
+  bySrc.forEach((entry, index) => { entry.share = sourceShares[index]; });
   const pct = (a, b) => (b ? Math.round((100 * a) / b) + "%" : "—");
   const nextMonth = (() => { const [y, mm] = m0.split("-").map(Number); return new Date(y, mm, 28); })();
   const deadline = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long" }).format(nextMonth);
@@ -1110,7 +1132,7 @@ function computeMetrics() {
     what: "Какая доля заказов пришла с каждого канала: биржи, переписки, рекомендаций.",
     how: "Число заказов клиентов с этим источником, деленное на все заказы. Рядом — сумма этих заказов.",
 
-    head: ["Источник", "Заказов", "Доля", "Сумма"], rows: bySrc.map((x) => [SOURCES[x.k], String(x.n), pct(x.n, orders.length), money(x.sum)]) });
+    head: ["Источник", "Заказов", "Доля", "Сумма"], rows: bySrc.map((x) => [SOURCES[x.k], String(x.n), x.share, money(x.sum)]) });
   return { today, list, events };
 }
 
@@ -1338,7 +1360,7 @@ function renderMetrics() {
       const nonzero = x.bySrc.filter((s) => s.n);
       return '<button class="metric wide" type="button" data-metric="sources' + attrs + head +
         (x.total ? '<span class="src-bar" aria-hidden="true">' + nonzero.map((s) => '<i style="flex:' + s.n + ";background:" + SOURCE_COLORS[s.k] + '"></i>').join("") + "</span>" : "") +
-        '<ul class="src-list">' + x.bySrc.map((s) => '<li><span class="sw" style="background:' + SOURCE_COLORS[s.k] + '"></span><span>' + SOURCES[s.k] + '</span><span class="pc">' + (x.total ? Math.round((100 * s.n) / x.total) + "%" : "—") + '</span></li>').join("") + "</ul></button>";
+        '<ul class="src-list">' + x.bySrc.map((s) => '<li><span class="sw" style="background:' + SOURCE_COLORS[s.k] + '"></span><span>' + SOURCES[s.k] + '</span><span class="pc">' + s.share + '</span></li>').join("") + "</ul></button>";
     }
     return '<button class="metric' + (x.wide ? " wide" : "") + '" type="button" data-metric="' + x.id + attrs + head + '<span class="num">' + x.value + "</span>" +
       (x.growth ? '<span class="growth">' + x.growth.map(([t, up]) => '<span class="' + (up ? "" : "flat") + '">' + t + "</span>").join("") + "</span>" : "") +
