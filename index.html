@@ -1124,6 +1124,7 @@ const TG = {
     this.handler = handler;
     mb.setParams({ text, color: color || cs.getPropertyValue("--ink").trim(), text_color: cs.getPropertyValue("--on-ink").trim(), is_active: active, is_visible: true });
     mb.onClick(handler);
+    if (!active) mb.disable();
   },
   hideMain() { if (!inTelegram) return; if (this.handler) tg.MainButton.offClick(this.handler); this.handler = null; tg.MainButton.hideProgress(); tg.MainButton.hide(); },
   busy(on) { if (!inTelegram || !this.handler) return; on ? (tg.MainButton.showProgress(false), tg.MainButton.disable()) : (tg.MainButton.hideProgress(), tg.MainButton.enable()); },
@@ -1400,7 +1401,12 @@ function syncBack() {
 function syncMain() {
   const d = topDialog();
   if (!d) { TG.hideMain(); return; }
-  if (d.id === "order-dialog") TG.setMain(state.form?.mode === "edit" ? "Сохранить изменения" : "Сохранить заказ", () => $("#order-form").requestSubmit(), undefined, !$("#order-submit").disabled);
+  if (d.id === "order-dialog") {
+    const canSave = () => Boolean(state.form) && !orderSaveBlocked() && !$("#order-submit").disabled;
+    TG.setMain(state.form?.mode === "edit" ? "Сохранить изменения" : "Сохранить заказ", () => {
+      if (canSave()) $("#order-form").requestSubmit();
+    }, undefined, canSave());
+  }
   else if (d.id === "client-dialog") TG.setMain("Сохранить клиента", () => $("#client-form").requestSubmit());
   else if (d.id === "confirm-dialog") TG.setMain($("#confirm-submit").textContent, () => $("#confirm-form").requestSubmit(), getComputedStyle(document.documentElement).getPropertyValue("--paid").trim());
   else TG.hideMain();
