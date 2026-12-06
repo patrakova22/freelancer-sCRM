@@ -325,8 +325,9 @@ h1,h2,h3,p{margin:0}
 
 /* Нижние листы */
 dialog{border:0;padding:0;background:transparent;color:var(--text);width:100%;min-width:0;max-width:min(520px,100%);margin:auto auto 0;max-height:calc(var(--vh) - 24px)}
+html:has(dialog[open]),body:has(dialog[open]){overflow:hidden;overscroll-behavior:none}
 dialog::backdrop{background:rgba(10,12,16,.45);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
-.sheet{background:var(--bg);border-radius:30px 30px 0 0;padding:8px calc(var(--pad) + var(--safe-right)) calc(18px + var(--safe-bottom)) calc(var(--pad) + var(--safe-left));display:grid;grid-template-columns:minmax(0,1fr);gap:14px;width:100%;min-width:0;max-height:calc(var(--vh) - 24px);overflow:auto;animation:sheet .22s cubic-bezier(.2,.8,.2,1)}
+.sheet{background:var(--bg);border-radius:30px 30px 0 0;padding:8px calc(var(--pad) + var(--safe-right)) calc(18px + var(--safe-bottom)) calc(var(--pad) + var(--safe-left));display:grid;grid-template-columns:minmax(0,1fr);gap:14px;width:100%;min-width:0;max-height:calc(var(--vh) - 24px);overflow:auto;overscroll-behavior:contain;animation:sheet .22s cubic-bezier(.2,.8,.2,1)}
 .sheet>*{min-width:0}
 @keyframes sheet{from{transform:translateY(30px)}to{transform:none}}
 .grip{width:42px;height:5px;border-radius:5px;background:var(--surface-3);margin:2px auto 0}
@@ -357,12 +358,13 @@ textarea.input{min-height:60px;resize:vertical}
 .sum-card span{font-size:13.5px;opacity:.75;font-weight:600}
 .sum-card .num{font-size:30px;margin-top:6px;opacity:1}
 .btn-row{display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
-.def{display:grid;gap:8px}
+.def{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.def>div{min-width:0}
 .def div{background:var(--surface);border-radius:16px;padding:12px 14px}
 .def dt{font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .def dd{margin:4px 0 0;font-size:14px;font-weight:600}
 .def code{font-size:12.5px;background:var(--surface-2);padding:1px 6px;border-radius:6px}
-.recon{background:var(--surface);border-radius:16px;overflow:auto}
+.recon{background:var(--surface);border-radius:16px;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
 .recon table{width:100%;border-collapse:collapse;font-size:12.5px}
 .recon th,.recon td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
 .recon th{font-weight:800;color:var(--muted);white-space:nowrap}
@@ -506,7 +508,8 @@ textarea.input{min-height:60px;resize:vertical}
 .event-summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;font-weight:800}
 .event-summary::-webkit-details-marker{display:none}
 .event-summary .more{margin-left:auto;font-size:12px;font-weight:700;color:var(--muted)}
-.event-summary .ico{transition:transform .15s}
+.event-summary .ico{flex:none;transition:transform .15s}
+.event-log-note{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);line-height:1.4}
 details[open]>.event-summary{margin-bottom:12px}
 details[open]>.event-summary .ico{transform:rotate(90deg)}
 .ev>div{min-width:0}
@@ -652,6 +655,7 @@ details[open]>.event-summary .ico{transform:rotate(90deg)}
       <details class="card">
         <summary class="event-summary">Журнал событий<span class="more" id="events-count"></span><svg class="ico" aria-hidden="true"><use href="#i-right"/></svg></summary>
         <div id="event-log"></div>
+        <p class="help event-log-note">Весь журнал можно скачать в профиле кнопкой «Скачать журнал событий».</p>
       </details>
     </section>
   </main>
@@ -1473,8 +1477,11 @@ function renderMetrics() {
       (x.id === "late" ? "<small>" + esc(x.hint) + "</small>" : "") + "</button>";
   }).join("");
   const evs = [...m.events].sort((a, b) => b.created_at.localeCompare(a.created_at));
-  $("#events-count").textContent = evs.length + " " + plural(evs.length, "событие", "события", "событий");
-  $("#event-log").innerHTML = evs.length ? evs.slice(0, 30).map((e) => {
+  const eventLimit = 20;
+  $("#events-count").textContent = evs.length > eventLimit
+    ? "Показать последние " + eventLimit
+    : evs.length + " " + plural(evs.length, "событие", "события", "событий");
+  $("#event-log").innerHTML = evs.length ? evs.slice(0, eventLimit).map((e) => {
     const o = orderById(e.order_id), cl = clientById(e.client_id), at = new Date(e.created_at);
     const done = ["payment_marked", "order_delivered", "order_started"].includes(e.type);
     return '<div class="ev"><span class="tl-dot' + (done ? " done" : "") + '">' + (done ? svg("i-check") : "") + "</span><div><b>" + (EVENT_LABELS[e.type] || e.type) + "</b><p>" + esc(o?.title || cl?.name || "—") + '</p></div><time datetime="' + esc(e.created_at) + '">' + fmtShort.format(at) + ", " + fmtTime.format(at) + "</time></div>";
@@ -1896,7 +1903,8 @@ function openMetric(id) {
   const details = x.details ?? x.hint;
   $("#metric-body").innerHTML = (details || x.note ? '<div><dt>Подробности</dt><dd>' + [details, x.note].filter(Boolean).map(esc).join("<br>") + '</dd></div>' : "") +
     "<div><dt>Что показывает</dt><dd>" + x.what + "</dd></div><div><dt>Как считается</dt><dd>" + x.how + "</dd></div>" +
-    '<div style="background:none;padding:0"><dt style="margin:4px 0 8px">Записи · ' + x.rows.length + '</dt><div class="recon">' +
+    '<div style="background:none;padding:0"><dt style="margin:4px 0 8px">Записи · ' + x.rows.length + '</dt><div class="recon"' +
+    (x.rows.length ? ' tabindex="0" role="region" aria-label="Записи метрики"' : '') + '>' +
     (x.rows.length ? "<table><thead><tr>" + x.head.map((h) => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" + x.rows.map((r) => "<tr>" + r.map((c) => "<td>" + esc(c) + "</td>").join("") + "</tr>").join("") + "</tbody></table>" : '<p class="empty" style="padding:12px">Записей нет.</p>') + "</div></div>";
   openDialog($("#metric-dialog"));
 }
