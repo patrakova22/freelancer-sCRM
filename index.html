@@ -1363,12 +1363,15 @@ function moneyWeekData() {
   return { days, cols, max, E, G };
 }
 const fmtMoneyAxis = new Intl.NumberFormat("ru-RU", { notation: "compact", maximumFractionDigits: 2 });
+function expectedMoneyLabel(date, today = dayKey()) {
+  return date > today ? "Ожидаем" : "Ожидали";
+}
 function renderMoneyDay(c, weekday, today, max) {
   const col = "col" + (c.d === today ? " is-today" : "");
   const label = '<span class="lbl"><span>' + weekday + '</span><time datetime="' + c.d + '">' + Number(c.d.slice(-2)) + '</time></span>';
   if (!c.e && !c.g) return '<div class="' + col + '"><span></span><span></span>' + label + '</div>';
 
-  const amounts = [["Ожидали", c.e], ["Получено", c.g], ["Просрочено", c.overdue]];
+  const amounts = [[expectedMoneyLabel(c.d, today), c.e], ["Получено", c.g], ["Просрочено", c.overdue]];
   const summary = [shortDate(c.d), ...amounts.filter(([, amount]) => amount > 0).map(([name, amount]) => name + ": " + money(amount))].join("\n");
   const expected = c.e ? '<span class="money-bar exp" style="height:' + (100 * c.e / max) + '%"></span>' : "";
   const actual = c.g + c.overdue;
@@ -1381,8 +1384,8 @@ function renderMoneyDay(c, weekday, today, max) {
     '<span class="bars" aria-hidden="true">' + expected + stacked + '</span>' + label +
     '<button type="button" class="money-day" aria-label="' + esc(summary) + '"></button></div>';
 }
-function moneySummaryLabels(received, expected) {
-  return '<span>Получили: <b>' + money(received) + '</b></span><span>Ожидали: <b>' + money(expected) + '</b></span>';
+function moneySummaryLabels(received, expected, expectedLabel) {
+  return '<span>Получили: <b>' + money(received) + '</b></span><span>' + expectedLabel + ': <b>' + money(expected) + '</b></span>';
 }
 function fitMoneySummary() {
   const summary = $(".money-summary", moneyChart);
@@ -1400,16 +1403,17 @@ function renderMoneyChart() {
     $("#money-chart").innerHTML = '<div class="money-empty"><span aria-hidden="true">💸</span><p>На этой неделе оплат не было</p></div>';
     return;
   }
+  const expectedLabel = expectedMoneyLabel(days[0], today);
   const ticks = max
     ? Array.from({ length: 5 }, (_, i) => ({ top: i * 25, amount: max * (4 - i) / 4 }))
     : [{ top: 100, amount: 0 }];
-  $("#money-chart").innerHTML = '<div class="money-summary">' + moneySummaryLabels(G, E) + '<span class="money-summary-measure" aria-hidden="true"><span>' +
-    moneySummaryLabels(Math.max(G, 1000000), Math.max(E, 1000000)) + '</span></span></div>' +
+  $("#money-chart").innerHTML = '<div class="money-summary">' + moneySummaryLabels(G, E, expectedLabel) + '<span class="money-summary-measure" aria-hidden="true"><span>' +
+    moneySummaryLabels(Math.max(G, 1000000), Math.max(E, 1000000), expectedLabel) + '</span></span></div>' +
     '<div class="chart" role="group" aria-label="Получено ' + money(G) + " из " + money(E) + '">' +
     '<div class="money-axis" aria-hidden="true">' + ticks.map((t) => '<span style="top:' + t.top + '%">' + (t.top === 0 ? money(t.amount) : fmtMoneyAxis.format(t.amount) + ' ₽') + '</span>').join("") + '</div>' +
     '<div class="money-plot"><div class="money-grid" aria-hidden="true">' + ticks.map((t) => '<i style="top:' + t.top + '%"></i>').join("") + '</div>' +
     cols.map((c, i) => renderMoneyDay(c, WD[i], today, max)).join("") + '</div><div class="money-tooltip" aria-hidden="true" hidden></div></div>' +
-    '<div class="legend"><span><i style="background:repeating-linear-gradient(135deg,var(--hatch) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1px var(--hatch)"></i>ожидали</span><span><i style="background:var(--late)"></i>просрочено</span><span><i style="background:var(--lime-strong)"></i>получено</span></div>';
+    '<div class="legend"><span><i style="background:repeating-linear-gradient(135deg,var(--hatch) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1px var(--hatch)"></i>' + expectedLabel.toLowerCase() + '</span><span><i style="background:var(--late)"></i>просрочено</span><span><i style="background:var(--lime-strong)"></i>получено</span></div>';
   fitMoneySummary();
 }
 const moneyChart = $("#money-chart");
@@ -1884,7 +1888,7 @@ function openMetric(id) {
     x = { title: "Деньги недели", value: money(G),
       what: "Ожидаемые и отмеченные полученными оплаты за " + shortDate(days[0]) + " – " + shortDate(days[6]) + ".",
       how: "Заказы распределены по ожидаемой дате оплаты. В «Получено» входят заказы с отметкой об оплате, даже если фактическая оплата была в другой день. Просрочено — неоплаченная часть по датам раньше сегодняшней. Переговоры не учитываются.",
-      head: ["День", "Ожидали", "Просрочено", "Получено"], rows: cols.map((c) => [shortDate(c.d), money(c.e), money(c.overdue), money(c.g)]) };
+      head: ["День", expectedMoneyLabel(days[0]), "Просрочено", "Получено"], rows: cols.map((c) => [shortDate(c.d), money(c.e), money(c.overdue), money(c.g)]) };
   }
   if (!x) return;
   $("#metric-title").textContent = x.title + (x.value !== undefined ? ": " + x.value : "");
