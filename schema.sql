@@ -51,6 +51,23 @@ alter table public.orders drop constraint if exists orders_attachments_check;
 alter table public.orders add constraint orders_attachments_check
   check (jsonb_typeof(attachments) = 'array' and jsonb_array_length(attachments) <= 20);
 alter table public.orders add column if not exists updated_at timestamptz not null default now();
+-- Переговоры не могут иметь фактические отметки. NOT VALID сохраняет старые
+-- противоречивые записи, но проверяет каждую новую и изменяемую строку.
+alter table public.orders drop constraint if exists orders_stage_marks_check;
+-- Переносим источник клиента только для заказов без собственного источника.
+alter table public.orders add column if not exists source text;
+update public.orders o set source = c.source
+from public.clients c where o.client_id = c.id and o.owner_id = c.owner_id and o.source is null;
+update public.orders set source = 'other' where source is null;
+alter table public.orders alter column source set default 'other';
+alter table public.orders alter column source set not null;
+alter table public.orders drop constraint if exists orders_source_check;
+alter table public.orders add constraint orders_source_check check (source in ('exchange', 'chat', 'referral', 'other'));
+alter table public.orders add constraint orders_stage_marks_check check (
+  status <> 'negotiation' or (
+    delivered_at is null and delivered_on is null and paid_at is null and paid_on is null
+  )
+) not valid;
 
 create table if not exists public.events (
   id          uuid primary key default gen_random_uuid(),
@@ -113,6 +130,7 @@ drop policy if exists events_insert on public.events;
 create policy events_select on public.events for select to authenticated using (owner_id = auth.uid());
 create policy events_insert on public.events for insert to authenticated
   with check (owner_id = auth.uid()
+    and (client_id is null or exists (select 1 from public.clients c where c.id = client_id and c.owner_id = auth.uid()))
     and (order_id is null or exists (select 1 from public.orders o where o.id = order_id and o.owner_id = auth.uid())));
 -- Политик на удаление нет: журнал событий и записи из приложения не удаляются.
 
@@ -122,7 +140,8 @@ create policy events_insert on public.events for insert to authenticated
 
 insert into storage.buckets (id, name, public, file_size_limit)
 values ('attachments', 'attachments', false, 10485760)   -- до 10 МБ на файл
-on conflict (id) do nothing;
+on conflict (id) do update
+  set public = excluded.public, file_size_limit = excluded.file_size_limit;
 
 drop policy if exists attachments_select on storage.objects;
 drop policy if exists attachments_insert on storage.objects;
@@ -145,6 +164,8 @@ create policy attachments_delete on storage.objects for delete to authenticated
 
 -- Функции прошлой версии с другими параметрами
 drop function if exists public.create_order(uuid, uuid, text, integer, date, date, text, date);
+drop function if exists public.create_order(uuid, uuid, text, integer, date, date, text, text, jsonb, date);
+drop function if exists public.update_order(uuid, uuid, text, integer, date, date, text, text, jsonb, boolean, boolean, date);
 drop function if exists public.mark_order_paid(uuid, date);
 drop function if exists public.mark_order_delivered(uuid, date);
 
@@ -152,15 +173,16 @@ drop function if exists public.mark_order_delivered(uuid, date);
 create or replace function public.create_order(
   p_request_id uuid, p_client_id uuid, p_title text, p_amount integer,
   p_due_date date, p_payment_date date, p_note text, p_status text,
-  p_attachments jsonb, p_local_day date
+  p_attachments jsonb, p_local_day date, p_source text default null
 ) returns public.orders
 language plpgsql security invoker set search_path = public as $$
 declare
   v_order public.orders;
 begin
-  insert into public.orders (request_id, client_id, title, amount, due_date, payment_date, note, status, attachments)
+  insert into public.orders (request_id, client_id, title, amount, due_date, payment_date, note, status, attachments, source)
   values (p_request_id, p_client_id, btrim(p_title), p_amount, p_due_date, p_payment_date,
-          nullif(btrim(p_note), ''), coalesce(p_status, 'active'), coalesce(p_attachments, '[]'::jsonb))
+          nullif(btrim(p_note), ''), coalesce(p_status, 'active'), coalesce(p_attachments, '[]'::jsonb),
+          coalesce(p_source, (select source from public.clients where id = p_client_id and owner_id = auth.uid()), 'other'))
   on conflict (owner_id, request_id) do nothing
   returning * into v_order;
 
@@ -179,7 +201,7 @@ end $$;
 create or replace function public.update_order(
   p_order_id uuid, p_client_id uuid, p_title text, p_amount integer,
   p_due_date date, p_payment_date date, p_note text, p_status text,
-  p_attachments jsonb, p_delivered boolean, p_paid boolean, p_local_day date
+  p_attachments jsonb, p_delivered boolean, p_paid boolean, p_local_day date, p_source text default null
 ) returns public.orders
 language plpgsql security invoker set search_path = public as $$
 declare
@@ -193,9 +215,13 @@ begin
 
   v_deliver := coalesce(p_delivered, v_old.delivered_at is not null);
   v_pay     := coalesce(p_paid,      v_old.paid_at is not null);
+  if coalesce(p_status, v_old.status) = 'negotiation' and (v_deliver or v_pay) then
+    raise exception 'stage_conflict';
+  end if;
 
   update public.orders set
     client_id    = p_client_id,
+    source       = coalesce(p_source, v_old.source),
     title        = btrim(p_title),
     amount       = p_amount,
     due_date     = p_due_date,
@@ -236,26 +262,40 @@ declare
   v_order public.orders;
   v_type text;
 begin
-  if p_kind = 'paid' then
-    update public.orders set paid_at = now(), paid_on = p_local_day, updated_at = now()
-    where id = p_order_id and owner_id = auth.uid() and paid_at is null returning * into v_order;
-    v_type := 'payment_marked';
-  elsif p_kind = 'delivered' then
-    update public.orders set delivered_at = now(), delivered_on = p_local_day, updated_at = now()
-    where id = p_order_id and owner_id = auth.uid() and delivered_at is null returning * into v_order;
-    v_type := 'order_delivered';
-  elsif p_kind = 'started' then
-    update public.orders set status = 'active', updated_at = now()
-    where id = p_order_id and owner_id = auth.uid() and status = 'negotiation' returning * into v_order;
-    v_type := 'order_started';
-  else
+  -- Проверка этапа и изменение выполняются под одной блокировкой строки.
+  select * into v_order from public.orders where id = p_order_id and owner_id = auth.uid() for update;
+  if v_order.id is null then raise exception 'order_not_found'; end if;
+  if p_kind is null or p_kind not in ('started', 'delivered', 'paid') then
     raise exception 'unknown_kind';
   end if;
 
-  if v_order.id is null then
-    select * into v_order from public.orders where id = p_order_id and owner_id = auth.uid();
-    if v_order.id is null then raise exception 'order_not_found'; end if;
+  -- Уже выполненное действие остаётся безопасным повтором, без нового события.
+  if (p_kind = 'paid' and v_order.paid_at is not null)
+    or (p_kind = 'delivered' and v_order.delivered_at is not null)
+    or (p_kind = 'started' and (v_order.status <> 'negotiation'
+      or v_order.delivered_at is not null or v_order.paid_at is not null)) then
     return v_order;
+  end if;
+
+  if (p_kind = 'paid' and v_order.delivered_at is null)
+    or (p_kind = 'delivered' and v_order.status = 'negotiation' and v_order.paid_at is null) then
+    raise exception 'stage_conflict';
+  end if;
+
+  -- У старых противоречивых записей этап определяется фактическими отметками,
+  -- как в интерфейсе. При следующем допустимом действии нормализуем status.
+  if p_kind = 'paid' then
+    update public.orders set status = 'active', paid_at = now(), paid_on = p_local_day, updated_at = now()
+    where id = p_order_id and owner_id = auth.uid() returning * into v_order;
+    v_type := 'payment_marked';
+  elsif p_kind = 'delivered' then
+    update public.orders set status = 'active', delivered_at = now(), delivered_on = p_local_day, updated_at = now()
+    where id = p_order_id and owner_id = auth.uid() returning * into v_order;
+    v_type := 'order_delivered';
+  else
+    update public.orders set status = 'active', updated_at = now()
+    where id = p_order_id and owner_id = auth.uid() returning * into v_order;
+    v_type := 'order_started';
   end if;
 
   insert into public.events (order_id, client_id, type, local_day, is_demo)
@@ -271,8 +311,8 @@ language sql security invoker set search_path = public as $$
   on conflict (owner_id, local_day) where type = 'app_opened' do nothing;
 $$;
 
-grant execute on function public.create_order(uuid, uuid, text, integer, date, date, text, text, jsonb, date) to authenticated;
-grant execute on function public.update_order(uuid, uuid, text, integer, date, date, text, text, jsonb, boolean, boolean, date) to authenticated;
+grant execute on function public.create_order(uuid, uuid, text, integer, date, date, text, text, jsonb, date, text) to authenticated;
+grant execute on function public.update_order(uuid, uuid, text, integer, date, date, text, text, jsonb, boolean, boolean, date, text) to authenticated;
 grant execute on function public.mark_order(uuid, text, date) to authenticated;
 grant execute on function public.log_app_open(date) to authenticated;
 

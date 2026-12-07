@@ -1,0 +1,16 @@
+{
+  "name": "freelancer-scrm",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:auth": "playwright test tests/auth.spec.js",
+    "test:browser": "playwright test --project=browser",
+    "test:db": "playwright test --project=database",
+    "test:regressions": "playwright test tests/database-regressions.spec.js tests/export-regressions.spec.js"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "@playwright/test": "1.65.2"
+  }
+}
