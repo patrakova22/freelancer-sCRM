@@ -394,6 +394,14 @@ textarea.input{min-height:60px;resize:vertical}
 .auth .help{line-height:1.5}
 .auth button:disabled{opacity:.55;cursor:wait}
 
+.calendar-panel{display:grid;gap:8px;margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:16px}
+.calendar-panel h3,.calendar-panel p{margin:0}
+.calendar-panel .btn,.calendar-panel a{justify-self:start}
+.calendar-notice{position:fixed;inset:calc(12px + var(--safe-top, 0px)) 12px auto auto;z-index:100;margin:0;
+  max-width:min(360px,calc(100% - 24px));border:0;border-radius:16px;padding:12px 16px;
+  color:var(--on-ink);background:var(--ink);box-shadow:0 10px 24px #0004}
+.calendar-notice button{color:inherit;text-decoration:underline;margin-top:8px}
+.calendar-notice[hidden]{display:none}
 /* Тост и загрузка */
 .toast{position:fixed;left:50%;bottom:calc(104px + var(--safe-bottom));transform:translateX(-50%);z-index:80;background:var(--ink);color:var(--on-ink);padding:12px 18px;border-radius:99px;font-weight:800;font-size:14px;max-width:calc(100% - 32px);box-shadow:0 14px 30px -12px rgba(0,0,0,.45);display:flex;gap:8px;align-items:center;animation:rise .2s ease}
 .toast.is-error{background:var(--late);color:#fff}
@@ -734,6 +742,11 @@ details[open]>.event-summary .ico{transform:rotate(90deg)}
       <label class="check-row"><span>Работа сдана<small id="delivered-note"></small></span><input type="checkbox" id="order-delivered" role="switch"></label>
       <label class="check-row"><span>Оплата пришла<small id="paid-note"></small></span><input type="checkbox" id="order-paid" role="switch"></label>
     </div>
+    <section class="calendar-panel" id="calendar-order" aria-label="Google Calendar" hidden>
+      <p class="help" id="calendar-order-status" role="status"></p>
+      <button class="btn btn-ink" id="calendar-order-sync" type="button" hidden>Добавить срок в Google Calendar</button>
+      <a id="calendar-order-link" target="_blank" rel="noopener noreferrer" hidden>Открыть в Google Calendar</a>
+    </section>
     <p class="form-error" id="order-error" role="alert" hidden></p>
     <p class="help" id="order-draft-note" hidden></p>
     <button class="btn btn-ink btn-block tg-hide" type="submit" id="order-submit">Сохранить заказ</button>
@@ -804,6 +817,12 @@ details[open]>.event-summary .ico{transform:rotate(90deg)}
         <option value="none">Не считать налог</option>
       </select>
     </div>
+    <section class="calendar-panel" id="calendar-profile" aria-labelledby="calendar-profile-title" hidden>
+      <h3 id="calendar-profile-title">Google Calendar</h3>
+      <p class="help" id="calendar-profile-status" role="status"></p>
+      <button class="btn btn-ink" id="calendar-connect" type="button" hidden>Подключить Google Calendar</button>
+      <button class="btn" id="calendar-disconnect" type="button" hidden>Отключить Google Calendar</button>
+    </section>
     <div class="menu">
       <button class="menu-item" type="button" data-action="export"><span class="chip-ico lime"><svg class="ico"><use href="#i-download"/></svg></span><span>Скачать журнал событий<small>CSV для таблиц</small></span></button>
       <button class="menu-item" type="button" data-action="logout"><span class="chip-ico late"><svg class="ico"><use href="#i-logout"/></svg></span><span>Выйти</span></button>
@@ -812,6 +831,10 @@ details[open]>.event-summary .ico{transform:rotate(90deg)}
 </dialog>
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<div class="calendar-notice" id="calendar-notice" popover="manual" hidden>
+  <div id="calendar-notice-text" role="status" aria-live="polite"></div>
+  <button type="button" id="calendar-notice-profile" hidden>Открыть профиль</button>
+</div>
 
 <script>
 (() => {
@@ -1584,6 +1607,247 @@ function netMessage(err) {
   return "Не удалось сохранить: нет связи с сервером. Данные в форме сохранены — попробуйте еще раз.";
 }
 
+/* ───────────── Google Calendar ───────────── */
+const calendarSessionKey = "fcrm-google-calendar-auth";
+let calendarProfileEpoch = 0;
+let calendarOrderEpoch = 0;
+let calendarNoticeTimer;
+let calendarRevokedNotified = false;
+
+const calendarMessages = {
+  calendar_permission: "Google запретил запись в календарь. Проверьте разрешения аккаунта.",
+  consent_denied: "Доступ к Google Calendar не был предоставлен.",
+  consent_incomplete: "Google не выдал доступ к календарю. Начните подключение заново и разрешите доступ.",
+  expired_connection: "Подключение устарело. Начните его заново из профиля.",
+  connection_changed: "Подключение изменилось. Откройте профиль и проверьте его состояние.",
+  not_configured: "Google Calendar пока недоступен на этом стенде.",
+  login_required: "Войдите в CRM повторно.",
+  order_not_found: "Заказ недоступен. Обновите CRM и проверьте заказ.",
+  event_conflict: "Google вернул другое событие. Обновление остановлено.",
+  event_retry: "Google ещё обрабатывает запрос или событие изменилось. Повторите действие.",
+};
+
+function calendarMessage(error) {
+  return calendarMessages[error.message] || "Не удалось связаться с Google Calendar. Попробуйте ещё раз.";
+}
+
+function calendarContext() {
+  const uid = state.user?.id, generation = accountGeneration;
+  return () => Boolean(uid && state.user?.id === uid && accountGeneration === generation);
+}
+
+function calendarNotice(message, withProfile = false) {
+  const notice = $("#calendar-notice");
+  $("#calendar-notice-text").textContent = message;
+  $("#calendar-notice-profile").hidden = !withProfile;
+  notice.hidden = false;
+  if (typeof notice.showPopover === "function" && !notice.matches(":popover-open")) notice.showPopover();
+  clearTimeout(calendarNoticeTimer);
+  calendarNoticeTimer = setTimeout(hideCalendarNotice, withProfile ? 12000 : 5500);
+}
+
+function hideCalendarNotice() {
+  const notice = $("#calendar-notice");
+  if (typeof notice.hidePopover === "function" && notice.matches(":popover-open")) notice.hidePopover();
+  notice.hidden = true;
+}
+
+function calendarDisconnected(revoked) {
+  if (!revoked || !calendarRevokedNotified) {
+    calendarNotice(revoked
+      ? "Google Calendar отключён. Подключить его снова можно в профиле."
+      : "Google Calendar отключён. Подключить его можно в профиле.", true);
+  }
+  if (revoked) calendarRevokedNotified = true;
+}
+
+$("#calendar-notice-profile").addEventListener("click", () => { hideCalendarNotice(); openMenu(); });
+
+async function calendarRequest(action, input = {}) {
+  const store = state.store, uid = state.user?.id;
+  if (store.mode !== "supabase" || !uid) throw new Error("not_configured");
+  const { data, error } = await store.sb.auth.getSession();
+  if (error || data.session?.user.id !== uid || state.user?.id !== uid) throw new Error("login_required");
+  const response = await fetch(store.url.replace(/\/$/, "") + "/functions/v1/google-calendar", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + data.session.access_token, apikey: store.key },
+    body: JSON.stringify({ action, ...input }),
+    signal: AbortSignal.timeout(25000),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) throw new Error(result?.error || (response.status === 404 ? "not_configured" : "temporary_error"));
+  return result;
+}
+
+function renderCalendarProfile(connection, message = "") {
+  const connect = $("#calendar-connect"), disconnect = $("#calendar-disconnect");
+  const connected = connection?.state === "connected";
+  $("#calendar-profile-status").textContent = message || (connected
+    ? "Подключён" + (connection.email ? " · " + connection.email : "")
+    : "Календарь не подключён");
+  connect.hidden = !connection || connected;
+  disconnect.hidden = !connected;
+  connect.disabled = disconnect.disabled = false;
+}
+
+async function loadCalendarProfile() {
+  const epoch = ++calendarProfileEpoch, current = calendarContext();
+  const valid = () => current() && epoch === calendarProfileEpoch;
+  $("#calendar-profile").hidden = state.store.mode !== "supabase";
+  if ($("#calendar-profile").hidden) return;
+  renderCalendarProfile(null, "Проверяем подключение…");
+  try {
+    const connection = await calendarRequest("status", { verify: true });
+    if (!valid()) return;
+    renderCalendarProfile(connection);
+    if (connection.state === "revoked") calendarDisconnected(true);
+  } catch (error) {
+    if (!valid()) return;
+    if (error.message === "calendar_revoked") {
+      renderCalendarProfile({ state: "revoked" });
+      calendarDisconnected(true);
+    } else {
+      renderCalendarProfile(null, calendarMessage(error));
+    }
+  }
+}
+
+$("#calendar-connect").addEventListener("click", async () => {
+  if (inTelegram) {
+    const url = new URL(location.pathname, location.origin);
+    url.searchParams.set("calendar_profile", "1");
+    TG.open(url.href);
+    return;
+  }
+  const button = $("#calendar-connect"), current = calendarContext(), epoch = ++calendarProfileEpoch;
+  button.disabled = true;
+  try {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    const browserSecret = btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+    const result = await calendarRequest("start", { browserSecret });
+    if (!current() || epoch !== calendarProfileEpoch) return;
+    const url = new URL(result.url);
+    if (url.origin !== "https://accounts.google.com" || url.pathname !== "/o/oauth2/v2/auth") throw new Error("oauth_url");
+    sessionStorage.setItem(calendarSessionKey, JSON.stringify({
+      uid: state.user.id, browserSecret, oauthState: url.searchParams.get("state"),
+    }));
+    location.assign(url.href);
+  } catch (error) {
+    if (!current() || epoch !== calendarProfileEpoch) return;
+    $("#calendar-profile-status").textContent = calendarMessage(error);
+    button.disabled = false;
+  }
+});
+
+$("#calendar-disconnect").addEventListener("click", async () => {
+  const button = $("#calendar-disconnect"), current = calendarContext(), epoch = ++calendarProfileEpoch;
+  button.disabled = true;
+  try {
+    const result = await calendarRequest("disconnect");
+    if (!current() || epoch !== calendarProfileEpoch) return;
+    renderCalendarProfile(result);
+    if ($("#order-dialog").open && state.form?.orderId) loadCalendarOrder(state.form.orderId);
+    calendarNotice("Google Calendar успешно отключён");
+  } catch (error) {
+    if (!current() || epoch !== calendarProfileEpoch) return;
+    $("#calendar-profile-status").textContent = calendarMessage(error);
+    button.disabled = false;
+  }
+});
+
+async function resumeCalendarFlow() {
+  const url = new URL(location.href), returned = url.searchParams.get("calendar_return");
+  if (!returned && !url.searchParams.has("calendar_profile")) return;
+  url.searchParams.delete("calendar_return");
+  url.searchParams.delete("calendar_profile");
+  history.replaceState(null, "", url);
+  openMenu();
+  if (!returned) return;
+  const epoch = ++calendarProfileEpoch, current = calendarContext();
+  renderCalendarProfile(null, "Завершаем подключение…");
+  try {
+    let saved;
+    try { saved = JSON.parse(sessionStorage.getItem(calendarSessionKey) || "null"); } catch {}
+    if (saved?.uid !== state.user.id || saved.oauthState !== returned) throw new Error("expired_connection");
+    sessionStorage.removeItem(calendarSessionKey);
+    const connection = await calendarRequest("finish", { state: returned, browserSecret: saved.browserSecret });
+    if (!current() || epoch !== calendarProfileEpoch) return;
+    calendarRevokedNotified = false;
+    renderCalendarProfile(connection);
+    calendarNotice("Google Calendar подключён");
+  } catch (error) {
+    if (!current() || epoch !== calendarProfileEpoch) return;
+    await loadCalendarProfile();
+    if (current()) calendarNotice(calendarMessage(error));
+  }
+}
+
+function renderCalendarOrder(value, message = "", loading = false) {
+  const button = $("#calendar-order-sync"), link = $("#calendar-order-link");
+  const dirty = state.form?.dirty;
+  button.hidden = !value;
+  button.disabled = Boolean(dirty) || loading;
+  button.textContent = value?.eventDate && value.eventDate !== value.savedDate
+    ? "Обновить дату в Google Calendar" : value?.eventDate ? "Сверить срок в Google Calendar" : "Добавить срок в Google Calendar";
+  link.hidden = !value?.url;
+  if (value?.url) link.href = value.url; else link.removeAttribute("href");
+  $("#calendar-order-status").textContent = message || (dirty && value ? "Сначала сохраните изменения заказа." : "");
+}
+
+async function loadCalendarOrder(orderId) {
+  const epoch = ++calendarOrderEpoch, current = calendarContext();
+  const valid = () => current() && epoch === calendarOrderEpoch && state.form?.orderId === orderId;
+  const panel = $("#calendar-order");
+  panel.hidden = !orderId || state.store.mode !== "supabase";
+  renderCalendarOrder(null);
+  if (panel.hidden) return;
+  renderCalendarOrder(null, "Проверяем Google Calendar…");
+  try {
+    const event = await calendarRequest("order", { orderId });
+    if (valid()) renderCalendarOrder(event);
+  } catch (error) {
+    if (!valid()) return;
+    if (["calendar_disconnected", "calendar_revoked"].includes(error.message)) {
+      renderCalendarOrder(null, "Подключить Google Calendar можно в профиле.");
+      if (error.message === "calendar_revoked") calendarDisconnected(true);
+    } else if (error.message === "not_configured") {
+      panel.hidden = true;
+    } else {
+      renderCalendarOrder(null, calendarMessage(error));
+    }
+  }
+}
+
+$("#calendar-order-sync").addEventListener("click", async () => {
+  const form = state.form, current = calendarContext(), orderId = form?.orderId;
+  if (!orderId || form.dirty) return;
+  const epoch = ++calendarOrderEpoch;
+  const valid = () => current() && epoch === calendarOrderEpoch && state.form === form && $("#order-dialog").open;
+  $("#calendar-order-sync").disabled = true;
+  $("#calendar-order-status").textContent = "Сверяем срок с Google Calendar…";
+  try {
+    const event = await calendarRequest("sync", { orderId });
+    if (!valid()) return;
+    const messages = { created: "Срок добавлен в Google Calendar.", updated: "Срок в Google Calendar обновлён.", unchanged: "Этот срок уже есть в Google Calendar." };
+    renderCalendarOrder(event, messages[event.change]);
+  } catch (error) {
+    if (!valid()) return;
+    if (["calendar_revoked", "calendar_disconnected"].includes(error.message)) {
+      renderCalendarOrder(null, "Подключить Google Calendar можно в профиле.");
+      calendarDisconnected(error.message === "calendar_revoked");
+    } else {
+      $("#calendar-order-sync").disabled = Boolean(state.form.dirty);
+      $("#calendar-order-status").textContent = calendarMessage(error);
+    }
+  }
+});
+
+$("#calendar-order-link").addEventListener("click", (event) => {
+  if (!inTelegram) return;
+  event.preventDefault();
+  TG.open(event.currentTarget.href);
+});
+
 /* ───────────── Листы ───────────── */
 function topDialog() { const open = $$("dialog[open]"); return open[open.length - 1]; }
 function syncBack() {
@@ -1739,10 +2003,19 @@ function openOrder(opts = {}) {
   renderFormAtts();
   syncOrderAttachmentValidation();
   openDialog($("#order-dialog"));
+  loadCalendarOrder(edit?.id);
   haptic("impact", "light");
   if (!edit) setTimeout(() => form.elements.title.focus(), 80);
 }
-function markDirty() { if (state.form) { state.form.dirty = true; TG.guard(true); saveOrderDraft(); } }
+function markDirty() {
+  if (!state.form) return;
+  state.form.dirty = true; TG.guard(true); saveOrderDraft();
+  const sync = $("#calendar-order-sync");
+  if (!sync.hidden) {
+    sync.disabled = true;
+    $("#calendar-order-status").textContent = "Сначала сохраните изменения заказа.";
+  }
+}
 $("#order-form").addEventListener("input", markDirty);
 $("#order-source").addEventListener("change", () => { state.form.sourceChosen = true; markDirty(); });
 $("#order-form").elements.client.addEventListener("change", (e) => {
@@ -2083,6 +2356,7 @@ function openMenu() {
   $("#menu-email").textContent = state.user?.email || "";
   $("#tax-regime").value = taxRegime();
   openDialog($("#menu-dialog"));
+  loadCalendarProfile();
 }
 $("#tax-regime").addEventListener("change", (e) => { safeStorage("set", "fcrm-tax", e.target.value); haptic("select"); if (state.view === "metrics") renderMetrics(); });
 $("#client-search").addEventListener("input", (e) => { state.search = e.target.value; renderClientList(); });
@@ -2184,6 +2458,9 @@ function emailCooldown() {
 }
 function resetAccount() {
   accountGeneration++;
+  calendarProfileEpoch++; calendarOrderEpoch++; calendarRevokedNotified = false;
+  hideCalendarNotice();
+  try { sessionStorage.removeItem(calendarSessionKey); } catch {}
   if (state.user) { clearDraft("order"); clearDraft("client"); }
   state.user = null; state.data = { clients: [], orders: [], events: [] };
   state.form = null; state.pending = null; state.clientId = null; state.search = ""; state.view = "today";
@@ -2334,6 +2611,7 @@ async function enterApp() {
   const want = new URLSearchParams(location.search).get("view") || (inTelegram ? tg.initDataUnsafe?.start_param || "" : "");
   if (want === "funnel") state.clientsMode = "funnel";
   go(want === "funnel" ? "clients" : ["today", "clients", "metrics"].includes(want) ? want : "today", { focus: false });
+  await resumeCalendarFlow();
 }
 async function boot() {
   state.clientsMode = safeStorage("get", "fcrm-cmode") || "funnel";
