@@ -708,6 +708,7 @@ details[open]>.event-summary .ico{transform:rotate(90deg)}
       </div>
     </div>
     <div class="group">
+      <p class="help" id="repeat-order-dates" hidden>Укажите новый срок сдачи и дату оплаты.</p>
       <div class="field"><label for="order-due">Срок сдачи</label><input class="input" id="order-due" name="due" type="date" aria-describedby="due-error"><div class="quick" data-quick="due"></div><p class="err" id="due-error" hidden></p></div>
       <div class="field"><label for="order-payment">Ждем оплату</label><input class="input" id="order-payment" name="payment" type="date" aria-describedby="payment-error"><div class="quick" data-quick="payment"></div><p class="err" id="payment-error" hidden></p></div>
     </div>
@@ -1269,7 +1270,8 @@ function orderCard(o, today, opts = {}) {
     (opts.note && o.note ? '<p class="o-note">' + esc(o.note) + "</p>" : "") +
     (opts.note ? attChips(o) : "") +
     '<div class="o-row">' + statusTags(o, today) + "</div>" +
-    (asks && !opts.noAsk ? '<div class="o-row">' + asks + "</div>" : "") + "</article>";
+    (asks && !opts.noAsk ? '<div class="o-row">' + asks + "</div>" : "") +
+    (opts.note ? '<div class="o-row"><button class="btn btn-sm" type="button" data-repeat-order="' + esc(o.id) + '">Повторить заказ</button></div>' : "") + "</article>";
 }
 
 /* ───────────── Сегодня ───────────── */
@@ -1620,10 +1622,11 @@ $$("dialog").forEach((d) => {
   }
 });
 function dismissOrder(dialog) {
+  if (state.form?.saving) return;
   if (state.form?.mode === "create") {
-    const originalDraft = state.form.originalDraft;
-    if (originalDraft) writeDraft("order", originalDraft);
-    else clearDraft("order");
+    const { draftKind, originalDraft } = state.form;
+    if (originalDraft) writeDraft(draftKind, originalDraft);
+    else clearDraft(draftKind);
   }
   state.form = null;
   dialog.close();
@@ -1648,14 +1651,14 @@ function clearDraft(kind) { try { localStorage.removeItem(draftKey(kind)); } cat
 function writeDraft(kind, data) {
   if (!state.user) return;
   const result = safeStorage("set", draftKey(kind), JSON.stringify({ version: 1, ...data }));
-  const note = $("#" + kind + "-draft-note");
+  const note = $("#" + (kind === "repeat-order" ? "order" : kind) + "-draft-note");
   if (result === null) { note.textContent = "Не удалось сохранить черновик на устройстве. Сохраните форму перед закрытием."; note.hidden = false; }
 }
 function saveOrderDraft() {
   if (!state.user || state.form?.mode !== "create" || !state.form.dirty) return;
   const f = $("#order-form").elements, atts = state.form.attachments;
   const fields = Object.fromEntries(["title", "amount", "due", "payment", "note", "source"].map((k) => [k, f[k].value]));
-  writeDraft("order", { ...fields, sourceChosen: state.form.sourceChosen, requestId: state.form.requestId, clientId: f.client.value, status: state.form.status,
+  writeDraft(state.form.draftKind, { ...fields, repeatOrderId: state.form.repeatOrderId, sourceChosen: state.form.sourceChosen, requestId: state.form.requestId, clientId: f.client.value, status: state.form.status,
     attachments: atts.filter((a) => !a.file), pendingFiles: [...new Set([...(state.form.pendingFiles || []), ...atts.filter((a) => a.file).map((a) => a.name)])] });
 }
 function saveClientDraft() {
@@ -1689,38 +1692,49 @@ function setStage(v) {
 function openOrder(opts = {}) {
   $("#file-limit").textContent = "До " + fileLimitMb(state.store.mode) + " МБ на файл";
   const form = $("#order-form"), edit = opts.orderId ? orderById(opts.orderId) : null;
+  const repeat = opts.repeatOrderId ? orderById(opts.repeatOrderId) : null;
+  if (opts.repeatOrderId && !repeat) { toast("Заказ не найден.", true); return; }
   if (!state.data.clients.length) { openClient({ thenOrder: true }); return; }
-  const keep = !edit && state.form?.mode === "create" && state.form.dirty;
-  const draft = !edit && !keep ? readDraft("order") : null;
+  const keep = !edit && !repeat && state.form?.mode === "create" &&
+    (state.form.repeatOrderId ? Boolean(opts.clientId) : state.form.dirty);
+  const draftKind = repeat ? "repeat-order" : "order";
+  const savedDraft = !edit && !keep ? readDraft(draftKind) : null;
+  const draft = repeat && savedDraft?.repeatOrderId !== repeat.id ? null : savedDraft;
   if (!keep) {
     form.reset();
     const t = dayKey();
     state.form = edit
       ? { mode: "edit", orderId: edit.id, requestId: edit.request_id, attachments: [...(edit.attachments || [])], status: isTalk(edit) ? "negotiation" : "active", dirty: false }
-      : { mode: "create", orderId: null, requestId: uuid(), attachments: [], status: "active", dirty: false, originalDraft: draft };
+      : { mode: "create", orderId: null, requestId: uuid(), attachments: [], status: "active", dirty: false,
+          draftKind, repeatOrderId: repeat?.id, originalDraft: savedDraft };
     if (edit) {
       form.elements.title.value = edit.title; form.elements.amount.value = rub.format(edit.amount);
       form.elements.due.value = edit.due_date; form.elements.payment.value = edit.payment_date; form.elements.note.value = edit.note || "";
       $("#order-delivered").checked = Boolean(edit.delivered_at); $("#order-paid").checked = Boolean(edit.paid_at);
       $("#delivered-note").textContent = edit.delivered_on ? "Отмечено " + shortDate(edit.delivered_on) : "Еще не отмечено";
       $("#paid-note").textContent = edit.paid_on ? "Отмечено " + shortDate(edit.paid_on) : "Еще не отмечено";
+    } else if (repeat) {
+      form.elements.title.value = repeat.title;
+      form.elements.amount.value = rub.format(repeat.amount);
+      form.elements.note.value = repeat.note || "";
     } else {
       const base = state.view === "today" && state.selectedDay > t ? state.selectedDay : addDays(t, 3);
       form.elements.due.value = base; form.elements.payment.value = addDays(base, 2);
-      if (draft) {
-        ["title", "amount", "due", "payment", "note"].forEach((k) => { if (typeof draft[k] === "string") form.elements[k].value = draft[k]; });
-        Object.assign(state.form, { requestId: draft.requestId || state.form.requestId, status: draft.status === "negotiation" ? "negotiation" : "active", attachments: draft.attachments || [], pendingFiles: draft.pendingFiles || [], dirty: true });
-      }
+    }
+    if (draft) {
+      ["title", "amount", "due", "payment", "note"].forEach((k) => { if (typeof draft[k] === "string") form.elements[k].value = draft[k]; });
+      Object.assign(state.form, { requestId: draft.requestId || state.form.requestId, status: draft.status === "negotiation" ? "negotiation" : "active", attachments: draft.attachments || [], pendingFiles: draft.pendingFiles || [], dirty: true });
     }
   }
-  $("#order-dialog-title").textContent = state.form.mode === "edit" ? "Изменить заказ" : "Новый заказ";
+  $("#order-dialog-title").textContent = edit ? "Изменить заказ" : state.form.repeatOrderId ? "Повторить заказ" : "Новый заказ";
+  $("#repeat-order-dates").hidden = !state.form.repeatOrderId;
   $("#order-submit").textContent = state.form.mode === "edit" ? "Сохранить изменения" : "Сохранить заказ";
   $("#status-group").hidden = state.form.mode !== "edit";
   setStage(state.form.status);
   $$("[data-quick]", form).forEach((q) => { q.innerHTML = quickDates(q.dataset.quick); });
   const sel = form.elements.client;
   sel.innerHTML = state.data.clients.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + "</option>").join("") + '<option value="__new">+ Новый клиент…</option>';
-  sel.value = edit ? edit.client_id : opts.clientId || draft?.clientId || (state.view === "client" ? state.clientId : "") || sel.dataset.last || state.data.clients[0].id;
+  sel.value = edit ? edit.client_id : opts.clientId || draft?.clientId || repeat?.client_id || (state.view === "client" ? state.clientId : "") || sel.dataset.last || state.data.clients[0].id;
   if (!sel.value) sel.value = state.data.clients[0].id;
   if (!keep) {
     const source = edit?.source ?? draft?.source ?? clientById(sel.value)?.source;
@@ -1826,24 +1840,30 @@ $("#order-form").addEventListener("submit", async (e) => {
   try { checkOrderStage(st.status, $("#order-delivered").checked, $("#order-paid").checked); }
   catch (err) { showErr("#order-error", netMessage(err)); return; }
   showErr("#order-error", "");
+  const uid = state.user.id, generation = accountGeneration, store = state.store;
+  const currentForm = () => state.form === st && accountGeneration === generation;
   await withBusy(btn, "Сохраняем…", async () => {
+    st.saving = true;
     try {
       const folder = st.orderId || st.requestId;
-      const attachments = await state.store.upload(state.user.id, folder, st.attachments);
+      const attachments = await store.upload(uid, folder, st.attachments);
+      if (!currentForm()) return;
       st.attachments = attachments;
       const payload = { clientId, source: f.source.value, title, amount, dueDate: f.due.value, paymentDate: f.payment.value, note: f.note.value.trim(), status: st.status, attachments };
       const row = st.mode === "edit"
-        ? await state.store.updateOrder(state.user.id, st.orderId, { ...payload, delivered: $("#order-delivered").checked, paid: $("#order-paid").checked })
-        : await state.store.createOrder(state.user.id, { ...payload, requestId: st.requestId });
-      await reload();
+        ? await store.updateOrder(uid, st.orderId, { ...payload, delivered: $("#order-delivered").checked, paid: $("#order-paid").checked })
+        : await store.createOrder(uid, { ...payload, requestId: st.requestId });
+      if (!currentForm() || !await reload() || !currentForm()) return;
       const wasEdit = st.mode === "edit";
-      if (!wasEdit) clearDraft("order");
+      if (!wasEdit) clearDraft(st.draftKind);
       state.form = null;
       $("#order-dialog").close();
       haptic("success");
       if (wasEdit) { render(); toast("Изменения сохранены"); }
-      else { go("client", { clientId: row.client_id }); toast("Заказ сохранен в карточке клиента"); }
-    } catch (err) { showErr("#order-error", netMessage(err)); haptic("error"); }
+      else { go("client", { clientId: row.client_id }); toast(st.repeatOrderId ? "Повторный заказ создан" : "Заказ сохранен в карточке клиента"); }
+    } catch (err) {
+      if (currentForm()) { showErr("#order-error", netMessage(err)); haptic("error"); }
+    } finally { st.saving = false; }
   });
 });
 
@@ -2041,6 +2061,7 @@ document.addEventListener("click", (e) => {
   if (d.deliver) openConfirm("delivered", d.deliver);
   if (d.start) openConfirm("started", d.start);
   if (d.edit) openOrder({ orderId: d.edit });
+  if (d.repeatOrder) openOrder({ repeatOrderId: d.repeatOrder });
   if (d.metric) openMetric(d.metric);
   if (d.att) openAttachment(d.attOrder, d.att);
   if (d.removeAtt) { state.form.attachments = state.form.attachments.filter((a) => a.id !== d.removeAtt); markDirty(); renderFormAtts(); }
@@ -2183,6 +2204,7 @@ function emailCooldown() {
   authTimer = setInterval(() => { renderAuth(); if (Date.now() >= authUI.cooldown) clearInterval(authTimer); }, 1000);
 }
 function resetAccount() {
+  if (state.user) clearDraft("repeat-order");
   accountGeneration++;
   if (state.user) { clearDraft("order"); clearDraft("client"); }
   state.user = null; state.data = { clients: [], orders: [], events: [] };
