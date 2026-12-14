@@ -698,6 +698,7 @@ details[open]>.event-summary .ico{transform:rotate(90deg)}
     <div class="grip" aria-hidden="true"></div>
     <div class="sheet-h">
       <h2 id="order-dialog-title">Новый заказ</h2>
+      <!-- Индивидуальный проект (Егор Богатырев). Кнопка повтора во всех входах в редактор заказа. -->
       <button class="btn btn-lime btn-sm" type="button" id="repeat-order-button" data-action="repeat-order" hidden>Повторить заказ</button>
       <button class="round" type="button" data-action="close" aria-label="Закрыть"><svg class="ico"><use href="#i-x"/></svg></button>
     </div>
@@ -1720,6 +1721,7 @@ function openOrder(opts = {}) {
       $("#delivered-note").textContent = edit.delivered_on ? "Отмечено " + shortDate(edit.delivered_on) : "Еще не отмечено";
       $("#paid-note").textContent = edit.paid_on ? "Отмечено " + shortDate(edit.paid_on) : "Еще не отмечено";
     } else if (repeat) {
+      // Индивидуальный проект (Егор Богатырев). Переносим поля в новую форму, даты вводятся заново.
       form.elements.title.value = repeat.title;
       form.elements.amount.value = rub.format(repeat.amount);
       form.elements.note.value = repeat.note || "";
@@ -2092,6 +2094,7 @@ document.addEventListener("click", (e) => {
     }
     case "back": go("clients"); break;
     case "new-order": openOrder(); break;
+    // Индивидуальный проект (Егор Богатырев). Переносим несохранённые правки в копию, не обновляя исходник.
     case "repeat-order": {
       if (state.form?.mode !== "edit" || state.form.saving) break;
       const original = orderById(state.form.orderId);
