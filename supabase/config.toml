@@ -1,0 +1,5 @@
+project_id = "freelancer-scrm"
+
+[functions.google-calendar]
+verify_jwt = false
+entrypoint = "./functions/google-calendar/index.mjs"
