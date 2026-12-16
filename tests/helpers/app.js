@@ -29,6 +29,14 @@ export function createClient(url, key, config) {
     }
     await wait(reply?.delay);
     if (reply?.rows) t.options.rows = reply.rows;
+    if (method === 'create_order' && reply?.echo) {
+      const saved = { ...reply.data };
+      for (const [key, value] of Object.entries(payload)) {
+        if (key !== 'p_local_day') saved[key.slice(2)] = value;
+      }
+      (t.options.rows.orders ??= []).push(saved);
+      return result(saved);
+    }
     return result(reply && 'data' in reply ? reply.data : fallback, reply?.error);
   };
   const signedIn = () => ({ user: t.options.user || { id: 'alice', email: 'alice@example.test' } });
@@ -87,13 +95,23 @@ export function createClient(url, key, config) {
         insert(values) { payload = values; operation = 'insert'; return this; },
         update(values) { payload = values; operation = 'update'; return this; },
         eq(key, value) { filter[key] = value; return this; },
-        maybeSingle: run, single: run,
+        async maybeSingle() {
+          if (table !== 'orders' || operation !== 'select') return run();
+          t.calls.push({ method: 'orders.select', filter });
+          return result(t.options.rows?.orders?.find(row => row.id === filter.id && row.owner_id === filter.owner_id) || null);
+        },
+        single: run,
         then(resolve, reject) { return run().then(resolve, reject); },
-        async order() {
-          t.calls.push({ method: 'load', table });
+        order() { return this; },
+        async range(from, to) {
+          t.calls.push({ method: 'load', table, from, to });
           const rows = t.options.rows?.[table] || [];
-          await wait(t.options.loadDelay);
-          return result(rows, t.options.loadError);
+          const end = Math.min(to + 1, from + (t.options.pageSize || 1000));
+          const data = rows.slice(from, end), count = rows.length;
+          const reply = t.options.loads?.[table]?.shift();
+          if (reply?.hold) await new Promise(resolve => { t.releaseLoad = resolve; });
+          else await wait(t.options.loadDelay);
+          return { ...result(data, reply?.error || t.options.loadError), count };
         }
       };
     },

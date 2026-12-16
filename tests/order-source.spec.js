@@ -44,7 +44,7 @@ test('local backfill happens once and preserves explicit sources', async ({ page
 test('cloud creation and editing send order source through RPC', async ({ page, app }) => {
   const saved = order({ source: 'chat' });
   await cloud(app, page, { clients: [client({ source: 'exchange' })] }, { replies: {
-    create_order: [{ data: saved, rows: { clients: [client({ source: 'exchange' })], orders: [saved] } }],
+    create_order: [{ data: saved, echo: true }],
     update_order: [{ data: { ...saved, source: 'referral' }, rows: { clients: [client()], orders: [{ ...saved, source: 'referral' }] } }]
   } });
   await newOrder(page); await fillOrder(page);

@@ -20,6 +20,19 @@ test("order validates required fields and integer amount boundaries before savin
   expect((await db(page)).orders[0].amount).toBe(99999999);
 });
 
+test("legacy drafts and edits accept whole rubles with zero kopecks", async ({ page, app }) => {
+  const draft = { version: 1, title: "Макет", amount: "10 000,00 ₽", due: today, payment: today, clientId: "client-a" };
+  await local(app, page, { clients: [client()] }, { storage: { "fcrm-draft-order-alice": JSON.stringify(draft) } });
+  await newOrder(page);
+  await expect(page.locator("#order-amount")).toHaveValue(draft.amount);
+  await saveOrder(page);
+  expect((await db(page)).orders[0].amount).toBe(10000);
+  await page.locator("#client-orders [data-edit]").click();
+  await page.locator("#order-amount").fill("12500.00");
+  await saveOrder(page);
+  expect((await db(page)).orders.map(row => row.amount)).toEqual([12500]);
+});
+
 test("order moves through negotiation, work, delivery and payment with one event per action", async ({ page, app }) => {
   await local(app, page, { clients: [client()] });
   await newOrder(page); await fillOrder(page);

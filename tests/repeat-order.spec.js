@@ -79,7 +79,7 @@ test("Telegram saves a separate cloud order and retries with the same request ID
   await cloud(app, page, { clients: [client()], orders: [original] }, { telegram: true, replies: {
     create_order: [
       { error: { message: "Failed to fetch" } },
-      { data: saved, rows: { clients: [client()], orders: [original, saved] } }
+      { data: saved, echo: true }
     ]
   } });
   await openClient(page);

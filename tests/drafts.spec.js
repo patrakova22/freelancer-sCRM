@@ -1,5 +1,5 @@
 import { test, expect } from "./helpers/app.js";
-import { local, cloud, db, client, newClient, newOrder, fillOrder, saveOrder, addLink } from "./helpers/crm.js";
+import { local, cloud, db, client, order, openClient, newClient, newOrder, fillOrder, saveOrder, addLink } from "./helpers/crm.js";
 
 test("client draft restores fields and operation ID after reload and clears on save", async ({ page, app }) => {
   await local(app, page);
@@ -52,6 +52,31 @@ test("creating a client inside a draft order preserves the order and selects the
   await expect(page.locator("#order-client")).toHaveValue(second.id);
   await saveOrder(page);
   expect((await db(page)).orders[0].client_id).toBe(second.id);
+});
+
+test("cancelling and creating a new client both keep the existing order editor and attachments", async ({ page, app }) => {
+  await local(app, page, { clients: [client()], orders: [order()] });
+  await openClient(page);
+  await page.locator("#client-orders [data-edit]").click();
+  await page.locator("#order-title").fill("Новая версия");
+  await addLink(page);
+  await page.locator("#order-client").selectOption("__new");
+  await page.locator('#client-dialog [data-action="close"]').click();
+  await expect(page.locator("#order-client")).toHaveValue("client-a");
+  await expect(page.locator("#order-title")).toHaveValue("Новая версия");
+  await page.locator("#order-client").selectOption("__new");
+  await page.locator("#client-name").fill("Второй клиент");
+  await page.locator("#client-submit").click();
+  await expect(page.locator("#client-dialog")).toBeHidden();
+  const second = (await db(page)).clients.find(c => c.name === "Второй клиент");
+  await expect(page.locator("#order-client")).toHaveValue(second.id);
+  await expect(page.locator("#order-dialog-title")).toHaveText("Изменить заказ");
+  await expect(page.locator("#form-atts .att")).toHaveCount(1);
+  await saveOrder(page);
+  const { orders } = await db(page);
+  expect(orders).toHaveLength(1);
+  expect(orders[0]).toMatchObject({ id: "order-a", client_id: second.id, title: "Новая версия", source: "chat" });
+  expect(orders[0].attachments).toHaveLength(1);
 });
 
 test("explicit cancellation discards a new draft and restores an existing draft before edits", async ({ page, app }) => {

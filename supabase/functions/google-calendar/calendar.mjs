@@ -61,6 +61,7 @@ export function createCalendarHandler(env, request = fetch, now = Date.now) {
   };
   let key;
   async function encryptionKey() {
+    if (!client || !oauthSecret || !keyText) throw new Failure("not_configured", 503);
     const bytes = decode(keyText);
     if (bytes.length !== 32) throw new Failure("not_configured", 503);
     return key ??= crypto.subtle.importKey("raw", bytes, "AES-GCM", false, ["encrypt", "decrypt"]);
@@ -83,6 +84,7 @@ export function createCalendarHandler(env, request = fetch, now = Date.now) {
       },
       body: data === undefined ? undefined : JSON.stringify(data),
     });
+    if (table === "rpc/calendar_order_operation" && result.status === 404) throw new Failure("order_service_unavailable", 503);
     if (!result.ok || !Array.isArray(result.data)) throw new Failure("storage_error", 503);
     return result.data;
   };
@@ -309,7 +311,7 @@ export function createCalendarHandler(env, request = fetch, now = Date.now) {
     return "deleted";
   }
 
-  async function deleteOrder(owner, id, day, secretKey) {
+  async function deleteOrder(owner, id, day) {
     deadlineDates(day);
     return await withOrderLock(owner, id, async (lease) => {
       const row = await connection(owner);
@@ -318,7 +320,7 @@ export function createCalendarHandler(env, request = fetch, now = Date.now) {
       let calendar = links.length ? "skipped" : "none";
       if (link) {
         try {
-          calendar = await deleteLinkedEvent(owner, id, row, link, secretKey);
+          calendar = await deleteLinkedEvent(owner, id, row, link, await encryptionKey());
           if (links.length > 1) calendar = "skipped";
         } catch (error) {
           if (error.message !== "calendar_revoked") throw error;
@@ -395,9 +397,8 @@ export function createCalendarHandler(env, request = fetch, now = Date.now) {
       if (req.method === "OPTIONS") {
         return new Response(null, { status: req.headers.get("Origin") === site.origin ? 204 : 403, headers: cors });
       }
-      if (!root || !service || !client || !oauthSecret || !keyText) throw new Failure("not_configured", 503);
-      const secretKey = await encryptionKey();
-      if (req.method === "GET") return await callbackResponse(req, secretKey);
+      if (!root || !service) throw new Failure("not_configured", 503);
+      if (req.method === "GET") return await callbackResponse(req, await encryptionKey());
       if (req.method !== "POST") throw new Failure("invalid_request", 405);
       if (req.headers.get("Origin") !== site.origin) throw new Failure("origin_not_allowed", 403);
       const owner = await authenticate(req);
@@ -406,9 +407,10 @@ export function createCalendarHandler(env, request = fetch, now = Date.now) {
       let body;
       try { body = JSON.parse(rawBody); } catch { throw new Failure("invalid_request"); }
       if (!body || typeof body !== "object") throw new Failure("invalid_request");
+      if (body.action === "delete") return reply(await deleteOrder(owner, body.orderId, body.day));
+      const secretKey = await encryptionKey();
       if (body.action === "start") return reply(await start(owner, body.browserSecret, secretKey));
       if (body.action === "finish") return reply(await finish(owner, body, secretKey));
-      if (body.action === "delete") return reply(await deleteOrder(owner, body.orderId, body.day, secretKey));
       const row = await connection(owner);
       if (body.action === "status") {
         if (row?.state === "connected" && body.verify === true) await activeToken(row, secretKey);
