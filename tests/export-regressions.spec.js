@@ -72,3 +72,51 @@ test("CSV-01: ordinary text, quotes, delimiters and internal line breaks remain 
   expect(rows.every(row => row.length === 5)).toBe(true);
   expect(rows.find(row => row[2] === "order-a").slice(3)).toEqual([value, 'Студия "А", ИП']);
 });
+
+test("Telegram deletion confirms, preserves history, and CSV preview supports dark mode and Back", async ({ page, app }) => {
+  await local(app, page, {
+    clients: [client()],
+    orders: [order()],
+    events: [event({ type: "order_created", order_id: "order-a", client_id: "client-a" })]
+  }, { telegram: true });
+  await nav(page, "clients");
+  await page.getByRole("button", { name: /Изменить заказ/ }).first().click();
+  await page.locator("#order-delete").click();
+  await page.locator("#delete-order-cancel").click();
+  await expect(page.locator("#order-dialog")).toBeVisible();
+  expect((await db(page)).orders).toHaveLength(1);
+  await page.locator("#order-delete").click();
+  await page.locator("#delete-order-submit").click();
+  await expect(page.locator("#order-dialog")).toBeHidden();
+  const saved = await db(page);
+  expect(saved.orders).toHaveLength(0);
+  expect(saved.events.filter(e => e.order_id === "order-a").map(e => [e.type, e.order_title]))
+    .toEqual([["order_created", "Лендинг"], ["order_deleted", "Лендинг"]]);
+
+  await page.locator('.nav [data-action="menu"]').click();
+  await page.getByRole("button", { name: "Темная", exact: true }).click();
+  await page.locator('#menu-dialog [data-action="export"]').click();
+  const preview = page.locator("#csv-dialog");
+  await expect(preview.getByRole("row", { name: /Заказ удалён.*Лендинг/ })).toBeVisible();
+  await expect(preview.locator("tbody td").first()).toHaveCSS("color", "rgb(244, 245, 246)");
+  expect(await page.evaluate(() => window.telegramTest.back.visible)).toBe(true);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "canShare", { configurable: true, value: () => true });
+    Object.defineProperty(navigator, "share", { configurable: true, value: async ({ files }) => {
+      window.sharedCsv = await files[0].text();
+    } });
+  });
+  const save = preview.getByRole("button", { name: "Сохранить CSV" });
+  await save.click();
+  await expect.poll(() => page.evaluate(() => window.sharedCsv)).toContain("Заказ удалён");
+  await page.evaluate(() => Object.defineProperty(navigator, "canShare", { configurable: true, value: () => false }));
+  const downloading = page.waitForEvent("download");
+  await save.click();
+  const file = await downloading, chunks = [];
+  for await (const chunk of await file.createReadStream()) chunks.push(chunk);
+  expect(readCells(Buffer.concat(chunks).toString())).toContainEqual(
+    expect.arrayContaining(["Заказ удалён", "order-a", "Лендинг"]));
+  await page.evaluate(() => window.telegramTest.back.click());
+  await expect(preview).toBeHidden();
+  await expect(page.locator("#menu-dialog")).toBeVisible();
+});

@@ -373,6 +373,10 @@ textarea.input{min-height:60px;resize:vertical}
 .recon th{font-weight:800;color:var(--muted);white-space:nowrap}
 .recon td:not(:first-child){white-space:nowrap}
 .recon tr:last-child td{border-bottom:0}
+#csv-dialog .recon{color:var(--text);max-height:55vh;overflow:auto}
+#csv-dialog .recon th{position:sticky;top:0;color:var(--text);background:var(--surface-2)}
+#order-delete,.btn-danger{color:var(--late);background:var(--surface)}
+#delete-order-dialog .btn-row{margin-top:12px}
 .menu{display:grid;gap:8px}
 .menu-item{display:flex;align-items:center;gap:12px;padding:14px;border-radius:18px;background:var(--surface);text-align:left;width:100%;font-weight:700;box-shadow:var(--shadow)}
 .menu-item>.chip-ico{flex:0 0 36px}
@@ -757,6 +761,7 @@ details[open]>.event-summary .ico{transform:rotate(90deg)}
     </section>
     <p class="form-error" id="order-error" role="alert" hidden></p>
     <p class="help" id="order-draft-note" hidden></p>
+    <button class="btn btn-block" id="order-delete" type="button" data-action="delete-order" hidden>Удалить заказ</button>
     <button class="btn btn-ink btn-block tg-hide" type="submit" id="order-submit">Сохранить заказ</button>
   </form>
 </dialog>
@@ -838,6 +843,32 @@ details[open]>.event-summary .ico{transform:rotate(90deg)}
   </div>
 </dialog>
 
+<dialog id="delete-order-dialog" aria-labelledby="delete-order-title">
+  <form class="sheet" id="delete-order-form" method="dialog">
+    <div class="grip" aria-hidden="true"></div>
+    <h2 id="delete-order-title">Удалить заказ?</h2>
+    <p id="delete-order-name"></p>
+    <p class="help">Заказ исчезнет из CRM, а запись об удалении останется в журнале. Если связан и подключён Google Calendar, событие тоже удалится.</p>
+    <p class="form-error" id="delete-order-error" role="alert" hidden></p>
+    <div class="btn-row">
+      <button class="btn btn-soft btn-block" type="button" data-action="close" id="delete-order-cancel" autofocus>Отмена</button>
+      <button class="btn btn-danger btn-block" type="submit" id="delete-order-submit">Удалить заказ</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="csv-dialog" aria-labelledby="csv-title">
+  <div class="sheet">
+    <div class="grip" aria-hidden="true"></div>
+    <div class="sheet-h">
+      <button class="round" type="button" data-action="close" aria-label="Назад"><svg class="ico" aria-hidden="true" style="transform:rotate(180deg)"><use href="#i-right"/></svg></button>
+      <h2 id="csv-title">Журнал событий</h2>
+    </div>
+    <div class="recon" tabindex="0" role="region" aria-label="Предпросмотр CSV"><table id="csv-preview"></table></div>
+    <button class="btn btn-ink btn-block" type="button" data-action="save-csv">Сохранить CSV</button>
+  </div>
+</dialog>
+
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <div class="calendar-notice" id="calendar-notice" popover="manual" hidden>
   <div id="calendar-notice-text" role="status" aria-live="polite"></div>
@@ -873,7 +904,7 @@ const SOURCE_COLORS = { exchange: "var(--indigo)", chat: "var(--teal)", referral
 const EVENT_LABELS = {
   app_opened: "Открыл приложение", client_created: "Клиент добавлен", order_created: "Заказ создан", order_updated: "Заказ изменен",
   order_started: "Договорились", order_delivered: "Работа сдана", delivery_unmarked: "Отметка о сдаче снята",
-  payment_marked: "Оплата пришла", payment_unmarked: "Отметка об оплате снята"
+  payment_marked: "Оплата пришла", payment_unmarked: "Отметка об оплате снята", order_deleted: "Заказ удалён"
 };
 const STAGES = [
   { id: "talk", title: "Переговоры", tone: "t-peri", dot: "var(--peri)" },
@@ -1003,6 +1034,18 @@ class LocalStore {
     if (before.paid !== Boolean(o.paid_at)) ev(o.paid_at ? "payment_marked" : "payment_unmarked");
     this.write(db);
     return o;
+  }
+  async deleteOrder(uid, id) {
+    const db = this.read();
+    const order = db.orders.find((row) => row.id === id && row.owner_id === uid);
+    if (!order) return { calendar: "already_deleted" };
+    for (const event of db.events) {
+      if (event.order_id === id && event.owner_id === uid && event.order_title == null) event.order_title = order.title;
+    }
+    this.event(db, uid, { type: "order_deleted", order_id: id, order_title: order.title, client_id: order.client_id, is_demo: order.is_demo });
+    db.orders = db.orders.filter((row) => row !== order);
+    this.write(db);
+    return { calendar: "none" };
   }
   async mark(uid, id, kind) {
     const db = this.read();
@@ -1572,7 +1615,7 @@ function renderMetrics() {
   $("#event-log").innerHTML = evs.length ? evs.slice(0, eventLimit).map((e) => {
     const o = orderById(e.order_id), cl = clientById(e.client_id), at = new Date(e.created_at);
     const done = ["payment_marked", "order_delivered", "order_started"].includes(e.type);
-    return '<div class="ev"><span class="tl-dot' + (done ? " done" : "") + '">' + (done ? svg("i-check") : "") + "</span><div><b>" + (EVENT_LABELS[e.type] || e.type) + "</b><p>" + esc(o?.title || cl?.name || "—") + '</p></div><time datetime="' + esc(e.created_at) + '">' + fmtShort.format(at) + ", " + fmtTime.format(at) + "</time></div>";
+    return '<div class="ev"><span class="tl-dot' + (done ? " done" : "") + '">' + (done ? svg("i-check") : "") + "</span><div><b>" + (EVENT_LABELS[e.type] || e.type) + "</b><p>" + esc(e.order_title || o?.title || cl?.name || "—") + '</p></div><time datetime="' + esc(e.created_at) + '">' + fmtShort.format(at) + ", " + fmtTime.format(at) + "</time></div>";
   }).join("") : '<p class="empty">Событий пока нет.</p>';
 }
 
@@ -1680,7 +1723,7 @@ async function calendarRequest(action, input = {}) {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + data.session.access_token, apikey: store.key },
     body: JSON.stringify({ action, ...input }),
-    signal: AbortSignal.timeout(25000),
+    signal: AbortSignal.timeout(action === "delete" ? 60000 : 25000),
   });
   const result = await response.json().catch(() => null);
   if (!response.ok || !result) throw new Error(result?.error || (response.status === 404 ? "not_configured" : "temporary_error"));
@@ -1880,6 +1923,7 @@ function syncMain() {
 }
 function openDialog(d) { if (!d.open) d.showModal(); syncBack(); syncMain(); }
 function closeDialogs() { $$("dialog[open]").forEach((d) => d.close()); }
+function dialogBusy(dialog) { return dialog?.id === "delete-order-dialog" && $("#delete-order-submit").disabled; }
 $$("dialog").forEach((d) => {
   d.addEventListener("close", () => { syncBack(); syncMain(); if (d.id === "order-dialog") TG.guard(false); });
   if (d.id === "order-dialog") {
@@ -1888,7 +1932,8 @@ $$("dialog").forEach((d) => {
       dismissOrder(d);
     });
   } else {
-    d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+    d.addEventListener("click", (e) => { if (e.target === d && !dialogBusy(d)) d.close(); });
+    d.addEventListener("cancel", (e) => { if (dialogBusy(d)) e.preventDefault(); });
   }
 });
 function dismissOrder(dialog) {
@@ -2001,6 +2046,7 @@ function openOrder(opts = {}) {
       if (key in repeatFields) form.elements[key].value = repeatFields[key];
     }
   }
+  $("#order-delete").hidden = !edit;
   $("#order-dialog-title").textContent = edit ? "Изменить заказ" : state.form.repeatOrderId ? "Повторить заказ" : "Новый заказ";
   $("#repeat-order-button").hidden = !edit;
   $("#repeat-order-dates").hidden = !state.form.repeatOrderId;
@@ -2152,6 +2198,50 @@ $("#order-form").addEventListener("submit", async (e) => {
   });
 });
 
+function openDeleteOrder() {
+  const form = state.form, order = orderById(form?.orderId);
+  if (!order || form.saving || form.preparingFiles) return;
+  $("#delete-order-name").textContent = order.title;
+  showErr("#delete-order-error", "");
+  openDialog($("#delete-order-dialog"));
+}
+
+$("#delete-order-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = state.form, orderId = form?.orderId;
+  if (!orderId || form.saving) return;
+  const uid = state.user.id, current = calendarContext(), store = state.store;
+  const submit = $("#delete-order-submit"), cancel = $("#delete-order-cancel");
+  await withBusy(submit, "Удаляем…", async () => {
+    form.saving = true;
+    cancel.disabled = true;
+    try {
+      const result = store.mode === "local"
+        ? await store.deleteOrder(uid, orderId)
+        : await calendarRequest("delete", { orderId, day: dayKey() });
+      if (!current()) return;
+      $("#delete-order-dialog").close();
+      $("#order-dialog").close();
+      state.form = null;
+      state.data.orders = state.data.orders.filter((row) => row.id !== orderId);
+      render();
+      try { if (await reload()) render(); } catch {}
+      if (!current()) return;
+      haptic("success");
+      const messages = {
+        deleted: "Заказ и событие Google Calendar удалены.",
+        skipped: "Заказ удалён из CRM. События без доступа к календарю могут остаться.",
+      };
+      toast(messages[result.calendar] || "Заказ удалён.");
+    } catch (error) {
+      if (current()) {
+        showErr("#delete-order-error", (calendarMessages[error.message] || "Не удалось удалить заказ. Проверьте связь и повторите."));
+        haptic("error");
+      }
+    } finally { form.saving = false; cancel.disabled = false; }
+  });
+});
+
 /* ── Клиент ── */
 function setKind(v) { $("#client-form").dataset.kind = v; $$("[data-kind]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === v))); }
 function openClient(opts = {}) {
@@ -2284,22 +2374,47 @@ function csvCell(value) {
   const literal = /^[=+\-@＝＋－＠]/u.test(leading) || /^[\t\r\n]/u.test(text) ? "'" + text : text;
   return '"' + literal.replace(/"/g, '""') + '"';
 }
-function exportCsv() {
+function eventCsvRows() {
   const formatDate = new Intl.DateTimeFormat("ru-RU", {
     day: "2-digit", month: "2-digit", year: "numeric",
     hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
   });
-  const rows = [["Дата", "Тип события", "ID заказа", "Название заказа", "Клиент"]].concat(
+  return [["Дата", "Тип события", "ID заказа", "Название заказа", "Клиент"]].concat(
     state.data.events.map((e) => {
       const date = new Date(e.created_at);
       const localDate = Number.isNaN(date.getTime()) ? "" : formatDate.format(date).replace(", ", " ");
-      return [localDate, EVENT_LABELS[e.type] || e.type, e.order_id || "", orderById(e.order_id)?.title || "", clientById(e.client_id)?.name || ""];
+      return [localDate, EVENT_LABELS[e.type] || e.type, e.order_id || "", e.order_title || orderById(e.order_id)?.title || "", clientById(e.client_id)?.name || ""];
     }));
-  const csv = rows.map((r) => r.map(csvCell).join(",")).join("\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
-  a.download = "events-" + dayKey() + ".csv"; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function exportCsv() {
+  const rows = eventCsvRows();
+  if (!inTelegram) { downloadCsv(rows); return; }
+  const [header, ...entries] = rows;
+  $("#csv-preview").innerHTML = "<thead><tr>" + header.map((cell) => '<th scope="col">' + esc(cell) + "</th>").join("")
+    + "</tr></thead><tbody>" + entries.map((row) => "<tr>" + row.map((cell) => "<td>" + esc(cell) + "</td>").join("") + "</tr>").join("")
+    + "</tbody>";
+  openDialog($("#csv-dialog"));
+}
+
+async function downloadCsv(rows, preferShare = false) {
+  const csv = "\ufeff" + rows.map((row) => row.map(csvCell).join(",")).join("\n");
+  const name = "events-" + dayKey() + ".csv";
+  if (preferShare && navigator.canShare) {
+    const file = new File([csv], name, { type: "text/csv" });
+    if (navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return; }
+      catch (error) { if (error.name === "AbortError") return; }
+    }
+  }
+  const url = URL.createObjectURL(new Blob([csv], { type: preferShare ? "application/octet-stream" : "text/csv" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 function openMetric(id) {
   let x = computeMetrics().list.find((m) => m.id === id);
@@ -2362,7 +2477,7 @@ document.addEventListener("click", (e) => {
     case "close": {
       const dialog = b.closest("dialog");
       if (dialog?.id === "order-dialog") dismissOrder(dialog);
-      else dialog?.close();
+      else if (!dialogBusy(dialog)) dialog?.close();
       break;
     }
     case "back": go("clients"); break;
@@ -2391,7 +2506,9 @@ document.addEventListener("click", (e) => {
         syncOrderAttachmentValidation();
       }
       break;
+    case "delete-order": openDeleteOrder(); break;
     case "export": exportCsv(); break;
+    case "save-csv": downloadCsv(eventCsvRows(), true); break;
     case "logout": logout(); break;
     case "menu": openMenu(); break;
   }
@@ -2674,7 +2791,7 @@ async function boot() {
     tg.BackButton.onClick(() => {
       const d = topDialog();
       if (d) {
-        if (d.id !== "order-dialog") d.close();
+        if (d.id !== "order-dialog" && !dialogBusy(d)) d.close();
         return;
       }
       if (state.view === "client") go("clients");

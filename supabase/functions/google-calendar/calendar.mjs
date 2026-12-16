@@ -48,6 +48,7 @@ export function createCalendarHandler(env, request = fetch, now = Date.now) {
   const site = new URL(env.GOOGLE_CALENDAR_APP_URL || "https://patrakova22.github.io/freelancer-sCRM/");
   const callback = env.GOOGLE_CALENDAR_REDIRECT_URI || root + "/functions/v1/google-calendar";
   const service = env.SUPABASE_SERVICE_ROLE_KEY;
+  const anon = env.SUPABASE_ANON_KEY;
   const client = env.GOOGLE_CALENDAR_CLIENT_ID;
   const oauthSecret = env.GOOGLE_CALENDAR_CLIENT_SECRET;
   const keyText = env.GOOGLE_CALENDAR_ENCRYPTION_KEY;
@@ -71,19 +72,28 @@ export function createCalendarHandler(env, request = fetch, now = Date.now) {
     return { status: response.status, ok: response.ok, data: await response.json().catch(() => null) };
   }
 
-  async function db(table, filters = {}, method = "GET", data, resolution) {
+  const dbUsing = (credentials) => async (table, filters = {}, method = "GET", data, resolution) => {
     const url = new URL(root + "/rest/v1/" + table);
     for (const [name, value] of Object.entries(filters)) url.searchParams.set(name, value);
     const result = await upstream(url, {
       method,
       headers: {
-        apikey: service, Authorization: "Bearer " + service, "Content-Type": "application/json",
+        ...credentials, "Content-Type": "application/json",
         Prefer: ["return=representation", resolution].filter(Boolean).join(","),
       },
       body: data === undefined ? undefined : JSON.stringify(data),
     });
     if (!result.ok || !Array.isArray(result.data)) throw new Failure("storage_error", 503);
     return result.data;
+  };
+  const db = dbUsing({ apikey: service, Authorization: "Bearer " + service });
+
+  async function readOrder(owner, id, authorization) {
+    if (!anon) throw new Failure("not_configured", 503);
+    // Keep order reads subject to the same RLS policies as the CRM.
+    const userDb = dbUsing({ apikey: anon, Authorization: authorization });
+    const [order] = await userDb("orders", { id: "eq." + id, owner_id: "eq." + owner, select: "id,title,due_date", limit: 1 });
+    return order;
   }
 
   async function connection(owner) {
@@ -214,10 +224,10 @@ export function createCalendarHandler(env, request = fetch, now = Date.now) {
     return access.access_token;
   }
 
-  async function orderContext(owner, row, id) {
+  async function orderContext(owner, row, id, authorization) {
     if (!uuid.test(id ?? "")) throw new Failure("invalid_order");
     if (row?.state !== "connected") throw new Failure(row?.state === "revoked" ? "calendar_revoked" : "calendar_disconnected", 409);
-    const [order] = await db("orders", { id: "eq." + id, owner_id: "eq." + owner, select: "id,title,due_date", limit: 1 });
+    const order = await readOrder(owner, id, authorization);
     if (!order) throw new Failure("order_not_found", 404);
     const filter = { owner_id: "eq." + owner, google_subject: "eq." + row.google_subject, order_id: "eq." + order.id };
     const [link] = await db(eventTable, filter);
@@ -238,29 +248,88 @@ export function createCalendarHandler(env, request = fetch, now = Date.now) {
     return { url: safeLink(link?.event_url), eventDate: link?.due_date ?? null, savedDate: order.due_date };
   }
 
-  async function syncOrder(owner, row, context, secretKey) {
-    const { order, filter, link } = context;
-    deadlineDates(order.due_date);
-    const marker = hex(await digest(owner + ":" + row.google_subject + ":" + order.id));
-    if (!link) {
-      await db(eventTable, { on_conflict: "owner_id,google_subject,order_id" }, "POST", {
-        owner_id: owner, google_subject: row.google_subject, order_id: order.id, event_id: marker,
-      }, "resolution=ignore-duplicates");
-    }
+  async function orderOperation(owner, id, lease, action, day = null) {
+    const [result] = await db("rpc/calendar_order_operation", {}, "POST", {
+      p_owner: owner, p_order: id, p_lease: lease, p_action: action, p_day: day,
+    });
+    return result?.status;
+  }
+
+  async function withOrderLock(owner, id, work) {
+    if (!uuid.test(id ?? "")) throw new Failure("invalid_order");
     const lease = crypto.randomUUID();
-    const [locked] = await db(eventTable, {
-      ...filter, or: "(sync_until.is.null,sync_until.lt." + new Date(now()).toISOString() + ")",
-    }, "PATCH", { sync_token: lease, sync_until: new Date(now() + 180000).toISOString() });
-    if (!locked) throw new Failure("event_retry", 409);
-    const lockedFilter = { ...filter, sync_token: "eq." + lease };
+    const status = await orderOperation(owner, id, lease, "acquire");
+    if (status === "missing") return null;
+    if (status !== "acquired") throw new Failure("event_retry", 409);
     try {
-      const [current] = await db("orders", { id: "eq." + order.id, owner_id: "eq." + owner, select: "id,title,due_date", limit: 1 });
-      if (!current) throw new Failure("order_not_found", 404);
-      return await writeEvent(owner, row, current, lockedFilter, locked, marker, secretKey);
+      return await work(lease);
     } finally {
-      // If the process is interrupted or this cleanup fails, the lease expires.
-      await db(eventTable, lockedFilter, "PATCH", { sync_token: null, sync_until: null }).catch(() => {});
+      // If the worker exits before cleanup, the lease expires.
+      await orderOperation(owner, id, lease, "release").catch(() => {});
     }
+  }
+
+  async function syncOrder(owner, row, id, secretKey, authorization) {
+    const result = await withOrderLock(owner, id, async () => {
+      const currentConnection = await connection(owner);
+      if (currentConnection?.version !== row?.version) throw new Failure("connection_changed", 409);
+      const { order, filter, link } = await orderContext(owner, currentConnection, id, authorization);
+      deadlineDates(order.due_date);
+      const marker = hex(await digest(owner + ":" + row.google_subject + ":" + order.id));
+      // Reserve the Google ID before writing, so a lost response can be retried.
+      let savedLink = link;
+      if (!savedLink) {
+        [savedLink] = await db(eventTable, { on_conflict: "owner_id,google_subject,order_id" }, "POST", {
+          owner_id: owner, google_subject: row.google_subject, order_id: order.id, event_id: marker,
+        }, "resolution=ignore-duplicates");
+      }
+      if (!savedLink) throw new Failure("event_retry", 409);
+      return writeEvent(owner, row, order, filter, savedLink, marker, secretKey);
+    });
+    if (!result) throw new Failure("order_not_found", 404);
+    return result;
+  }
+
+  async function deleteLinkedEvent(owner, orderId, row, link, secretKey) {
+    const access = await activeToken(row, secretKey);
+    if ((await connection(owner))?.version !== row.version) throw new Failure("connection_changed", 409);
+    const url = calendarEvents + "/" + encodeURIComponent(link.event_id);
+    const headers = { Authorization: "Bearer " + access };
+    const existing = await upstream(url, { method: "GET", headers });
+    if ([404, 410].includes(existing.status) || existing.data?.status === "cancelled") return "deleted";
+    if (!existing.ok) throw new Failure("google_unavailable", 502);
+    const marker = hex(await digest(owner + ":" + row.google_subject + ":" + orderId));
+    if (existing.data?.id !== link.event_id || existing.data?.extendedProperties?.private?.crmDeadline !== marker) {
+      throw new Failure("event_conflict", 409);
+    }
+    if (!existing.data.etag) throw new Failure("event_retry", 409);
+    const removed = await upstream(url, { method: "DELETE", headers: { ...headers, "If-Match": existing.data.etag } });
+    if (removed.status === 412) throw new Failure("event_retry", 409);
+    if (!removed.ok && ![404, 410].includes(removed.status)) throw new Failure("google_unavailable", 502);
+    return "deleted";
+  }
+
+  async function deleteOrder(owner, id, day, secretKey) {
+    deadlineDates(day);
+    return await withOrderLock(owner, id, async (lease) => {
+      const row = await connection(owner);
+      const links = await db(eventTable, { owner_id: "eq." + owner, order_id: "eq." + id });
+      const link = row?.state === "connected" && links.find((item) => item.google_subject === row.google_subject);
+      let calendar = links.length ? "skipped" : "none";
+      if (link) {
+        try {
+          calendar = await deleteLinkedEvent(owner, id, row, link, secretKey);
+          if (links.length > 1) calendar = "skipped";
+        } catch (error) {
+          if (error.message !== "calendar_revoked") throw error;
+          // Consent was revoked. Honor CRM-only deletion with a clear result.
+          calendar = "skipped";
+        }
+      }
+      const result = await orderOperation(owner, id, lease, "delete", day);
+      if (result !== "deleted") throw new Failure("event_retry", 409);
+      return { calendar };
+    }) ?? { calendar: "already_deleted" };
   }
 
   async function writeEvent(owner, row, order, filter, link, marker, secretKey) {
@@ -339,6 +408,7 @@ export function createCalendarHandler(env, request = fetch, now = Date.now) {
       if (!body || typeof body !== "object") throw new Failure("invalid_request");
       if (body.action === "start") return reply(await start(owner, body.browserSecret, secretKey));
       if (body.action === "finish") return reply(await finish(owner, body, secretKey));
+      if (body.action === "delete") return reply(await deleteOrder(owner, body.orderId, body.day, secretKey));
       const row = await connection(owner);
       if (body.action === "status") {
         if (row?.state === "connected" && body.verify === true) await activeToken(row, secretKey);
@@ -350,9 +420,10 @@ export function createCalendarHandler(env, request = fetch, now = Date.now) {
         if (!updated) throw new Failure("connection_changed", 409);
         return reply(publicState(updated));
       }
-      if (body.action === "order" || body.action === "sync") {
-        const context = await orderContext(owner, row, body.orderId);
-        return reply(body.action === "sync" ? await syncOrder(owner, row, context, secretKey) : eventState(context.link, context.order));
+      if (body.action === "sync") return reply(await syncOrder(owner, row, body.orderId, secretKey, req.headers.get("Authorization")));
+      if (body.action === "order") {
+        const { order, link } = await orderContext(owner, row, body.orderId, req.headers.get("Authorization"));
+        return reply(eventState(link, order));
       }
       throw new Failure("invalid_request");
     } catch (error) {
