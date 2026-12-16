@@ -56,15 +56,29 @@ test("tax settings are independent when two accounts use the same device", async
   }
 });
 
-test("NPD tax uses actual payment month and payer kind; USN and disabled tax persist", async ({ page, app }) => {
+for (const legacy of ["usn6", "none"]) {
+  test("legacy tax choice " + legacy + " applies until the account saves its own choice", async ({ page, app }) => {
+    await local(app, page, {}, { storage: { "fcrm-tax": legacy } });
+    await page.locator('.nav [data-action="menu"]').click();
+    await expect(page.locator("#tax-regime")).toHaveValue(legacy);
+    await page.locator("#tax-regime").selectOption("npd");
+    await page.reload();
+    await page.locator('.nav [data-action="menu"]').click();
+    await expect(page.locator("#tax-regime")).toHaveValue("npd");
+    expect(await page.evaluate(() => localStorage.getItem("fcrm-tax"))).toBe(legacy);
+  });
+}
+
+test("monthly progress follows the plan while tax uses actual payments and payer kind", async ({ page, app }) => {
   await local(app, page, { clients: [client(), client({ id: "company", kind: "company" })], orders: [
     order({ amount: 10000, payment_date: "2027-01-01", paid_at: now, paid_on: "2026-12-09" }),
     order({ id: "company", client_id: "company", amount: 20000, paid_at: now, paid_on: "2026-12-01" }),
     order({ id: "previous", amount: 90000, paid_at: "2026-11-30T12:00:00Z", paid_on: "2026-11-30" }),
     order({ id: "unpaid", amount: 80000 })
   ] });
-  await expect(page.locator("#hero h1")).toHaveText("Получено 30 000 ₽");
-  await expect(page.locator("#hero p")).toHaveText("По плану месяца оплачено 110 000 ₽ из 190 000 ₽");
+  await expect(page.locator("#hero h1")).toHaveText("Получено 110 000 ₽");
+  await expect(page.locator("#hero p")).toHaveText("из 190 000 ₽ ожидаемых в этом месяце");
+  await expect(page.locator("#hero .hero-ring b")).toHaveText("58%");
   await nav(page, "metrics");
   await expect(page.locator('[data-metric="tax"] .num')).toHaveText("1 600 ₽");
   const rows = await metricRows(page, "tax");

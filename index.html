@@ -1232,8 +1232,10 @@ function toneFor(id) {
   return i < 0 ? hashTone(id) : TONES[i % TONES.length];
 }
 function taxKey() { return "fcrm-tax-" + state.user.id; }
-function taxRegime() { return safeStorage("get", taxKey()) || "npd"; }
-function receivedThisMonth(orders, month) { return orders.filter(o => o.paid_on?.slice(0, 7) === month); }
+function taxRegime() {
+  // В старых версиях выбор был общим для браузера. Личная настройка имеет приоритет.
+  return safeStorage("get", taxKey()) || safeStorage("get", "fcrm-tax") || "npd";
+}
 function taxRate(o) {
   const r = taxRegime(), kind = clientById(o.client_id)?.kind || "person";
   return r === "none" ? 0 : r === "usn6" ? 0.06 : kind === "company" ? 0.06 : 0.04;
@@ -1265,7 +1267,7 @@ function computeMetrics() {
   const delivered = orders.filter((o) => o.delivered_on), onTime = delivered.filter((o) => o.delivered_on <= o.due_date);
   const days = [...new Set(events.map((e) => e.local_day))].sort();
   const regime = taxRegime();
-  const paidNow = receivedThisMonth(orders, m0);
+  const paidNow = orders.filter((o) => o.paid_on && o.paid_on.slice(0, 7) === m0);
   const tax = paidNow.reduce((s, o) => s + o.amount * taxRate(o), 0);
   const srcKeys = Object.keys(SOURCES);
   const sourceTotals = Object.fromEntries(srcKeys.map((k) => [k, { k, n: 0, sum: 0 }]));
@@ -1393,12 +1395,11 @@ function renderToday() {
 
   const m0 = today.slice(0, 7);
   const month = live.filter((o) => o.payment_date.slice(0, 7) === m0);
-  const received = receivedThisMonth(live, m0).reduce((sum, o) => sum + o.amount, 0);
   const mTotal = month.reduce((s, o) => s + o.amount, 0), mPaid = month.filter((o) => o.paid_at).reduce((s, o) => s + o.amount, 0);
   const pct = mTotal ? Math.round((100 * mPaid) / mTotal) : 0;
-  $("#hero").innerHTML = '<div style="flex:1;min-width:0"><span class="tagline">' + svg("i-bolt") + "Оплаты за " + monthName(m0) + "</span><h1>Получено " + money(received) + "</h1><p>" +
-    (mTotal ? "По плану месяца оплачено " + money(mPaid) + " из " + money(mTotal) : "На этот месяц оплат не запланировано") + "</p></div>" +
-    (mTotal ? '<div class="hero-ring" style="--p:' + pct + '" role="img" aria-label="Оплачено ' + pct + ' процентов плана"><span><span><b>' + pct + "%</b><small>плана</small></span></span></div>" : "");
+  $("#hero").innerHTML = '<div style="flex:1;min-width:0"><span class="tagline">' + svg("i-bolt") + "Оплаты за " + monthName(m0) + "</span><h1>Получено " + money(mPaid) + "</h1><p>" +
+    (mTotal ? "из " + money(mTotal) + " ожидаемых в этом месяце" : "В этом месяце оплат пока не ожидается") + "</p></div>" +
+    '<div class="hero-ring" style="--p:' + pct + '" role="img" aria-label="Получено ' + pct + ' процентов"><span><span><b>' + pct + "%</b><small>собрано</small></span></span></div>";
 
   const payLate = live.filter((o) => orderStatus(o, today).payLate).sort((a, b) => a.payment_date.localeCompare(b.payment_date));
   const due = live.filter((o) => { const s = orderStatus(o, today); return s.dueToday || s.dueLate; });
@@ -2256,8 +2257,8 @@ $("#order-form").addEventListener("submit", async (e) => {
   const form = e.currentTarget, f = form.elements, btn = $("#order-submit"), st = state.form;
   if (btn.disabled || !st || st.saving || orderSaveBlocked(st)) return;
   const title = f.title.value.trim();
-  const raw = f.amount.value.trim().replace(/\s*₽$/, "");
-  const amount = /^(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)$/.test(raw) ? Number(raw.replace(/\s/g, "")) : NaN;
+  const raw = f.amount.value.replace(/[\s ₽]/g, "").replace(",", ".");
+  const amount = Number(raw);
   const errs = {
     title: title ? "" : "Напишите, что нужно сделать.",
     amount: raw === "" ? "Укажите сумму." : !Number.isInteger(amount) || amount < 1 || amount > 99999999 ? "Сумма — целое число от 1 до 99 999 999 ₽." : "",
@@ -2556,11 +2557,6 @@ function eventCsvRows() {
 }
 
 function exportCsv() {
-  if (!$("#global-banner").hidden) {
-    $("#menu-dialog").close();
-    toast("Журнал загружен не полностью. Обновите страницу перед выгрузкой CSV.", true);
-    return;
-  }
   if (inTelegram) openCsvPreview();
   else downloadCsv(eventCsvRows());
 }

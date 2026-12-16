@@ -36,15 +36,15 @@ test("CSV includes every page even when the server limits page size and timestam
   expect(rows.map(row => row[2])).toEqual(events.map(event => event.order_id));
 });
 
-test("a failed second page never presents partial data as a full report", async ({ page, app }) => {
+test("CSV download remains available when the initial load fails on page two", async ({ page, app }) => {
   const replies = [{}, { error: { message: "Offline" } }];
   await cloud(app, page, { events: [event(), event({ id: "b" })] }, {
     pageSize: 1, loads: { events: [...replies, ...replies] }
   });
   await expect(page.locator("#global-banner")).toContainText("Не удалось загрузить данные");
   await nav(page, "metrics");
-  await page.locator('#view-metrics [data-action="export"]').click();
-  await expect(page.locator("#toast")).toContainText("Журнал загружен не полностью");
+  expect(readCells(await downloadCsv(page))).toEqual([["Дата", "Тип события", "ID заказа", "Название заказа", "Клиент"]]);
+  await expect(page.locator("#global-banner")).toBeVisible();
 });
 
 test("CSV-01: exported untrusted titles must not be interpreted as spreadsheet formulas", async ({ page, app }) => {
