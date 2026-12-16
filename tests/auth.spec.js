@@ -41,7 +41,7 @@ test("unconfirmed registration does not open CRM or load private data and clears
   await expect(page.locator("#auth-password")).toHaveValue("");
   await expect(page.locator("#auth-confirm")).toHaveValue("");
   expect(await calls(page, "load")).toHaveLength(0);
-  expect((await calls(page, "signup"))[0].payload.options.emailRedirectTo).toBe("https://crm.test/freelancer-sCRM/?auth=confirmed");
+  expect((await calls(page, "signup"))[0].payload.options.emailRedirectTo).toBe("https://patrakova22.github.io/freelancer-sCRM/?auth=confirmed");
   const storage = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
   expect(storage).not.toContain("long-password-123");
 });
@@ -61,9 +61,34 @@ test("confirmation can be resent after the cooldown", async ({ page, app }) => {
   await page.clock.fastForward(61000);
   await page.locator("#auth-resend").click();
   await expect(page.locator("#auth-notice")).toContainText("новое письмо");
-  expect((await calls(page, "resend"))[0].payload.type).toBe("signup");
+  expect((await calls(page, "resend"))[0].payload).toMatchObject({
+    type: "signup", options: { emailRedirectTo: "https://patrakova22.github.io/freelancer-sCRM/?auth=confirmed" }
+  });
   await expect(page.locator("#auth-resend")).toBeDisabled();
 });
+
+test("signup link confirms email without opening CRM or storing a browser session", async ({ page, app }) => {
+  await app({}, "/freelancer-sCRM/?auth=confirmed#type=signup&access_token=valid-signup&refresh_token=private-refresh");
+  await expect(page.locator("#signup-title")).toHaveText("Спасибо за подтверждение!");
+  await expect(page.locator("#signup-result p")).toHaveText("Можете вернуться на страницу входа в Telegram Mini App.");
+  await expect(page.getByRole("link", { name: "Открыть бота в Telegram" })).toHaveAttribute("href", "https://t.me/tgtest_borobot");
+  await expect(page.locator("#app")).toBeHidden();
+  await expect(page).toHaveURL("https://crm.test/freelancer-sCRM/");
+  expect(await calls(page, "load")).toHaveLength(0);
+  expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toMatch(/valid-signup|private-refresh/);
+  await page.reload();
+  await expect(page.locator("#auth")).toBeVisible();
+});
+
+for (const suffix of ["", "#error=access_denied&error_code=otp_expired", "#type=signup&access_token=invalid"]) {
+  test("invalid signup callback does not use a previous session or show success: " + suffix, async ({ page, app }) => {
+    await app({ session: { user: alice } }, "/freelancer-sCRM/?auth=confirmed" + suffix);
+    await expect(page.locator("#signup-result p")).toContainText("запросите новое письмо");
+    await expect(page.locator("#app")).toBeHidden();
+    await expect(page).toHaveURL("https://crm.test/freelancer-sCRM/");
+    expect(await calls(page, "load")).toHaveLength(0);
+  });
+}
 
 test("failed login exposes a useful error without entering CRM", async ({ page, app }) => {
   await app({ signinError: { code: "invalid_credentials" } });
