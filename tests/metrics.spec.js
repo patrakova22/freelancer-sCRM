@@ -34,6 +34,28 @@ test("monthly growth crosses January correctly and active days count unique even
   await expect(page.locator('[data-metric="days"] .num')).toHaveText("2");
 });
 
+test("expected payments cover exactly seven days including today", async ({ page, app }) => {
+  const dates = ["2026-12-08", "2026-12-09", "2026-12-15", "2026-12-16"];
+  await local(app, page, { clients: [client()], orders: dates.map((date, i) =>
+    order({ id: date, payment_date: date, amount: 10 ** i })) });
+  await expect(page.locator("#bento .t-teal .num")).toHaveText(/110\s*₽/);
+});
+
+test("tax settings are independent when two accounts use the same device", async ({ page, app }) => {
+  await local(app, page, { users: [{ id: "alice", email: "alice@example.test" }, { id: "bob", email: "bob@example.test" }] });
+  await page.locator('.nav [data-action="menu"]').click();
+  await page.locator("#tax-regime").selectOption("none");
+  for (const [id, regime] of [["bob", "npd"], ["alice", "none"]]) {
+    await page.evaluate(id => {
+      const data = JSON.parse(localStorage.getItem("fcrm-local-v3"));
+      localStorage.setItem("fcrm-local-v3", JSON.stringify({ ...data, session: id }));
+    }, id);
+    await page.reload();
+    await page.locator('.nav [data-action="menu"]').click();
+    await expect(page.locator("#tax-regime")).toHaveValue(regime);
+  }
+});
+
 test("NPD tax uses actual payment month and payer kind; USN and disabled tax persist", async ({ page, app }) => {
   await local(app, page, { clients: [client(), client({ id: "company", kind: "company" })], orders: [
     order({ amount: 10000, payment_date: "2027-01-01", paid_at: now, paid_on: "2026-12-09" }),
@@ -41,6 +63,8 @@ test("NPD tax uses actual payment month and payer kind; USN and disabled tax per
     order({ id: "previous", amount: 90000, paid_at: "2026-11-30T12:00:00Z", paid_on: "2026-11-30" }),
     order({ id: "unpaid", amount: 80000 })
   ] });
+  await expect(page.locator("#hero h1")).toHaveText("Получено 30 000 ₽");
+  await expect(page.locator("#hero p")).toHaveText("По плану месяца оплачено 110 000 ₽ из 190 000 ₽");
   await nav(page, "metrics");
   await expect(page.locator('[data-metric="tax"] .num')).toHaveText("1 600 ₽");
   const rows = await metricRows(page, "tax");

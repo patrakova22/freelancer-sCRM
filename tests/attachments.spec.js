@@ -68,7 +68,7 @@ test("local file content survives saving and downloads intact", async ({ page, a
 test("cloud upload failure preserves the form; retry uploads before RPC and saves only file metadata", async ({ page, app }) => {
   await cloud(app, page, { clients: [client()] }, { replies: {
     upload: [{ error: { message: "Network failure" } }, { data: {} }],
-    create_order: [{ data: order(), rows: { clients: [client()], orders: [order()] } }]
+    create_order: [{ data: order(), echo: true }]
   } });
   await newOrder(page); await fillOrder(page);
   await page.locator("#file-input").setInputFiles({ name: "brief.txt", mimeType: "text/plain", buffer: Buffer.from("brief") });
@@ -85,6 +85,28 @@ test("cloud upload failure preserves the form; retry uploads before RPC and save
   expect(rpc[0].payload.p_attachments[0]).toMatchObject({ type: "file", path: uploads[1].payload.path });
   expect(rpc[0].payload.p_attachments[0]).not.toHaveProperty("file");
   expect(rpc[0].payload.p_attachments[0]).not.toHaveProperty("data");
+});
+
+test("upload uses a single snapshot of all fields and locks the editor until completion", async ({ page, app }) => {
+  await cloud(app, page, { clients: [client(), client({ id: "client-b" })] }, { replies: {
+    upload: [{ delay: 500, data: {} }], create_order: [{ data: order(), echo: true }]
+  } });
+  await newOrder(page); await fillOrder(page);
+  await page.locator("#order-note").fill("До отправки");
+  await page.locator("#file-input").setInputFiles({ name: "brief.txt", mimeType: "text/plain", buffer: Buffer.from("brief") });
+  await expect(page.locator("#form-atts .att")).toHaveCount(1);
+  await page.locator("#order-submit").click();
+  await expect(page.locator("#order-form")).toHaveJSProperty("inert", true);
+  await page.locator("#order-form").evaluate(form => {
+    form.elements.note.value = "После отправки";
+    form.elements.amount.value = "15000";
+    form.elements.client.value = "client-b";
+  });
+  await expect(page.locator("#order-dialog")).toBeHidden();
+  expect((await calls(page, "create_order"))[0].payload).toMatchObject({
+    p_amount: 12500, p_note: "До отправки", p_client_id: "client-a"
+  });
+  await expect(page.locator("#order-form")).toHaveJSProperty("inert", false);
 });
 
 test("cloud attachments use a short-lived signed URL and surface signing errors", async ({ page, app }) => {

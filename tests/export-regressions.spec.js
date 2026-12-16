@@ -1,5 +1,5 @@
 import { test, expect } from "./helpers/app.js";
-import { local, db, client, order, event, nav } from "./helpers/crm.js";
+import { local, cloud, db, client, order, event, nav } from "./helpers/crm.js";
 
 async function downloadCsv(page) {
   const pending = page.waitForEvent("download");
@@ -25,6 +25,27 @@ function readCells(csv) {
   expect(row).toEqual([]);
   return rows;
 }
+
+test("CSV includes every page even when the server limits page size and timestamps tie", async ({ page, app }) => {
+  const events = Array.from({ length: 2001 }, (_, i) => event({
+    id: String(i).padStart(4, "0"), type: "order_updated", order_id: "o-" + i
+  }));
+  await cloud(app, page, { events }, { pageSize: 500 });
+  await nav(page, "metrics");
+  const rows = readCells(await downloadCsv(page)).slice(1);
+  expect(rows.map(row => row[2])).toEqual(events.map(event => event.order_id));
+});
+
+test("a failed second page never presents partial data as a full report", async ({ page, app }) => {
+  const replies = [{}, { error: { message: "Offline" } }];
+  await cloud(app, page, { events: [event(), event({ id: "b" })] }, {
+    pageSize: 1, loads: { events: [...replies, ...replies] }
+  });
+  await expect(page.locator("#global-banner")).toContainText("Не удалось загрузить данные");
+  await nav(page, "metrics");
+  await page.locator('#view-metrics [data-action="export"]').click();
+  await expect(page.locator("#toast")).toContainText("Журнал загружен не полностью");
+});
 
 test("CSV-01: exported untrusted titles must not be interpreted as spreadsheet formulas", async ({ page, app }) => {
   await local(app, page, { clients: [client()], orders: [order({ title: "=1+1" })], events: [event({ type: "order_created", order_id: "order-a", client_id: "client-a" })] });

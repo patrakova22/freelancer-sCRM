@@ -1028,13 +1028,19 @@ class LocalStore {
     this.write(db);
     return row;
   }
+  async getOrder(uid, id) {
+    return this.read().orders.find(o => o.owner_id === uid && o.id === id);
+  }
   async updateOrder(uid, id, p) {
     const db = this.read();
     const o = db.orders.find((x) => x.id === id && x.owner_id === uid);
     if (!o || !db.clients.some((c) => c.id === p.clientId && c.owner_id === uid)) throw new Error("forbidden");
+    if (p.expectedVersion != null && o.updated_at !== p.expectedVersion) throw new Error("order_conflict");
+    p = { ...p, delivered: p.delivered ?? Boolean(o.delivered_at), paid: p.paid ?? Boolean(o.paid_at),
+      status: p.status ?? o.status, source: p.source ?? o.source, attachments: p.attachments ?? o.attachments };
     checkOrderStage(p.status, p.delivered, p.paid);
     const before = { status: o.status, delivered: Boolean(o.delivered_at), paid: Boolean(o.paid_at) }, now = new Date().toISOString(), day = dayKey();
-    Object.assign(o, { client_id: p.clientId, source: p.source, title: p.title, amount: p.amount, due_date: p.dueDate, payment_date: p.paymentDate, note: p.note || null, status: p.status, attachments: p.attachments, updated_at: now });
+    Object.assign(o, { client_id: p.clientId, source: p.source, title: p.title, amount: p.amount, due_date: p.dueDate, payment_date: p.paymentDate, note: p.note || null, status: p.status, attachments: p.attachments, updated_at: nextVersion(o) });
     if (p.delivered && !o.delivered_at) { o.delivered_at = now; o.delivered_on = day; } else if (!p.delivered) { o.delivered_at = null; o.delivered_on = null; }
     if (p.paid && !o.paid_at) { o.paid_at = now; o.paid_on = day; } else if (!p.paid) { o.paid_at = null; o.paid_on = null; }
     const ev = (type) => this.event(db, uid, { type, order_id: o.id, client_id: o.client_id });
@@ -1070,7 +1076,7 @@ class LocalStore {
     if (kind === "delivered" && !o.delivered_at) { o.delivered_at = now; o.delivered_on = day; type = "order_delivered"; }
     if (kind === "started" && o.status === "negotiation") { o.status = "active"; type = "order_started"; }
     if (!type) return o;
-    o.updated_at = now;
+    o.updated_at = nextVersion(o);
     this.event(db, uid, { type, order_id: o.id, client_id: o.client_id });
     this.write(db);
     return o;
@@ -1115,13 +1121,24 @@ class SupaStore {
   }
   async updatePassword(password) { return this.check(await this.sb.auth.updateUser({ password })); }
   async signOut() { this.check(await this.sb.auth.signOut({ scope: "local" })); }
+  async loadTable(table) {
+    const rows = [], pageSize = 1000;
+    let total;
+    do {
+      const result = await this.sb.from(table).select("*", { count: "exact" })
+        .order("created_at").order("id").range(rows.length, rows.length + pageSize - 1);
+      const page = this.check(result);
+      if (total != null && result.count !== total) throw new Error("data_changed");
+      total = result.count;
+      if (!page.length && rows.length < total) throw new Error("incomplete_page");
+      rows.push(...page);
+      if (total == null && page.length < pageSize) break;
+    } while (total == null || rows.length < total);
+    return rows;
+  }
   async loadAll() {
-    const [c, o, e] = await Promise.all([
-      this.sb.from("clients").select("*").order("created_at"),
-      this.sb.from("orders").select("*").order("created_at"),
-      this.sb.from("events").select("*").order("created_at")
-    ]);
-    return { clients: this.check(c), orders: this.check(o), events: this.check(e) };
+    const [clients, orders, events] = await Promise.all(["clients", "orders", "events"].map(table => this.loadTable(table)));
+    return { clients, orders, events };
   }
   async createClient(uid, c) {
     const id = c.requestId || uuid();
@@ -1145,6 +1162,9 @@ class SupaStore {
   async createOrder(uid, o) {
     return this.check(await this.sb.rpc("create_order", { p_request_id: o.requestId, p_client_id: o.clientId, p_title: o.title, p_amount: o.amount,
       p_due_date: o.dueDate, p_payment_date: o.paymentDate, p_note: o.note || "", p_status: o.status, p_attachments: o.attachments, p_local_day: dayKey(), p_source: o.source }));
+  }
+  async getOrder(uid, id) {
+    return this.check(await this.sb.from("orders").select("*").eq("id", id).eq("owner_id", uid).maybeSingle());
   }
   async updateOrder(uid, id, p) {
     checkOrderStage(p.status, p.delivered, p.paid);
@@ -1182,6 +1202,9 @@ const state = {
 const clientById = (id) => state.data.clients.find((c) => c.id === id);
 const orderById = (id) => state.data.orders.find((o) => o.id === id);
 const isTalk = (o) => o.status === "negotiation" && !o.delivered_at && !o.paid_at;
+function nextVersion(order) {
+  return new Date(Math.max(Date.now(), (Date.parse(order.updated_at) || 0) + 1)).toISOString();
+}
 function checkOrderStage(status, delivered, paid) {
   if (status === "negotiation" && (delivered || paid)) throw new Error("stage_conflict");
 }
@@ -1208,7 +1231,9 @@ function toneFor(id) {
   const i = sorted.findIndex((c) => c.id === id);
   return i < 0 ? hashTone(id) : TONES[i % TONES.length];
 }
-function taxRegime() { return safeStorage("get", "fcrm-tax") || "npd"; }
+function taxKey() { return "fcrm-tax-" + state.user.id; }
+function taxRegime() { return safeStorage("get", taxKey()) || "npd"; }
+function receivedThisMonth(orders, month) { return orders.filter(o => o.paid_on?.slice(0, 7) === month); }
 function taxRate(o) {
   const r = taxRegime(), kind = clientById(o.client_id)?.kind || "person";
   return r === "none" ? 0 : r === "usn6" ? 0.06 : kind === "company" ? 0.06 : 0.04;
@@ -1240,7 +1265,7 @@ function computeMetrics() {
   const delivered = orders.filter((o) => o.delivered_on), onTime = delivered.filter((o) => o.delivered_on <= o.due_date);
   const days = [...new Set(events.map((e) => e.local_day))].sort();
   const regime = taxRegime();
-  const paidNow = orders.filter((o) => o.paid_on && o.paid_on.slice(0, 7) === m0);
+  const paidNow = receivedThisMonth(orders, m0);
   const tax = paidNow.reduce((s, o) => s + o.amount * taxRate(o), 0);
   const srcKeys = Object.keys(SOURCES);
   const sourceTotals = Object.fromEntries(srcKeys.map((k) => [k, { k, n: 0, sum: 0 }]));
@@ -1368,15 +1393,17 @@ function renderToday() {
 
   const m0 = today.slice(0, 7);
   const month = live.filter((o) => o.payment_date.slice(0, 7) === m0);
+  const received = receivedThisMonth(live, m0).reduce((sum, o) => sum + o.amount, 0);
   const mTotal = month.reduce((s, o) => s + o.amount, 0), mPaid = month.filter((o) => o.paid_at).reduce((s, o) => s + o.amount, 0);
   const pct = mTotal ? Math.round((100 * mPaid) / mTotal) : 0;
-  $("#hero").innerHTML = '<div style="flex:1;min-width:0"><span class="tagline">' + svg("i-bolt") + "Оплаты за " + monthName(m0) + "</span><h1>Получено " + money(mPaid) + "</h1><p>" +
-    (mTotal ? "из " + money(mTotal) + " ожидаемых в этом месяце" : "В этом месяце оплат пока не ожидается") + "</p></div>" +
-    '<div class="hero-ring" style="--p:' + pct + '" role="img" aria-label="Получено ' + pct + ' процентов"><span><span><b>' + pct + "%</b><small>собрано</small></span></span></div>";
+  $("#hero").innerHTML = '<div style="flex:1;min-width:0"><span class="tagline">' + svg("i-bolt") + "Оплаты за " + monthName(m0) + "</span><h1>Получено " + money(received) + "</h1><p>" +
+    (mTotal ? "По плану месяца оплачено " + money(mPaid) + " из " + money(mTotal) : "На этот месяц оплат не запланировано") + "</p></div>" +
+    (mTotal ? '<div class="hero-ring" style="--p:' + pct + '" role="img" aria-label="Оплачено ' + pct + ' процентов плана"><span><span><b>' + pct + "%</b><small>плана</small></span></span></div>" : "");
 
   const payLate = live.filter((o) => orderStatus(o, today).payLate).sort((a, b) => a.payment_date.localeCompare(b.payment_date));
   const due = live.filter((o) => { const s = orderStatus(o, today); return s.dueToday || s.dueLate; });
-  const soon = live.filter((o) => !o.paid_at && o.payment_date >= today && o.payment_date <= addDays(today, 7));
+  const nextWeek = addDays(today, 7);
+  const soon = live.filter((o) => !o.paid_at && o.payment_date >= today && o.payment_date < nextWeek);
   const lateSum = payLate.reduce((s, o) => s + o.amount, 0), soonSum = soon.reduce((s, o) => s + o.amount, 0);
   $("#bento").innerHTML =
     '<button class="tile big t-indigo" type="button" data-scroll="late-card" aria-label="Просрочено ' + money(lateSum) + ', показать заказы"><span class="t-top"><span class="dot">' + svg("i-clock") + "</span>Просрочено</span>" +
@@ -1662,6 +1689,7 @@ function toast(msg, isError = false) {
 function showErr(sel, msg) { const el = $(sel); el.textContent = msg || ""; el.hidden = !msg; }
 function netMessage(err) {
   const m = err?.message || "";
+  if (m === "order_conflict") return "Заказ изменён в другом окне. Ваши правки остались в форме. Скопируйте их и откройте заказ заново, чтобы сверить изменения.";
   if (m === "stage_conflict") return "Этап не соответствует отметкам сдачи и оплаты. Проверьте заказ.";
   if (m === "forbidden" || /row-level security|order_not_found/i.test(m)) return "Нет доступа к этой записи.";
   if (m === "quota") return "Не хватает места в браузере. Уберите крупные файлы или добавьте их ссылкой.";
@@ -1684,6 +1712,7 @@ const calendarMessages = {
   not_configured: "Google Calendar пока недоступен на этом стенде.",
   login_required: "Войдите в CRM повторно.",
   order_not_found: "Заказ недоступен. Обновите CRM и проверьте заказ.",
+  order_service_unavailable: "Удаление и синхронизация заказов временно недоступны. Обратитесь к администратору CRM.",
   event_conflict: "Google вернул другое событие. Обновление остановлено.",
   event_retry: "Google ещё обрабатывает запрос или событие изменилось. Повторите действие.",
 };
@@ -2014,6 +2043,12 @@ function setStage(v) {
   state.form.status = v;
   $$("[data-stage]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.stage === v)));
 }
+function selectOrderClient(clientId) {
+  const sel = $("#order-form").elements.client;
+  sel.innerHTML = state.data.clients.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + "</option>").join("") + '<option value="__new">+ Новый клиент…</option>';
+  sel.value = clientById(clientId) ? clientId : state.data.clients[0].id;
+  state.form.selectedClient = sel.value;
+}
 function openOrder(opts = {}) {
   $("#file-limit").textContent = "До " + fileLimitMb(state.store.mode) + " МБ на файл";
   const form = $("#order-form"), edit = opts.orderId ? orderById(opts.orderId) : null;
@@ -2030,7 +2065,7 @@ function openOrder(opts = {}) {
     form.reset();
     const t = dayKey();
     state.form = edit
-      ? { mode: "edit", orderId: edit.id, requestId: edit.request_id, attachments: [...(edit.attachments || [])], status: isTalk(edit) ? "negotiation" : "active", dirty: false }
+      ? { mode: "edit", base: edit, orderId: edit.id, requestId: edit.request_id, attachments: [...(edit.attachments || [])], status: isTalk(edit) ? "negotiation" : "active", dirty: false }
       : { mode: "create", orderId: null, requestId: uuid(), attachments: [], status: "active", dirty: false,
           draftKind, repeatOrderId: repeat?.id, originalDraft: savedDraft };
     if (edit) {
@@ -2065,9 +2100,7 @@ function openOrder(opts = {}) {
   setStage(state.form.status);
   $$("[data-quick]", form).forEach((q) => { q.innerHTML = quickDates(q.dataset.quick); });
   const sel = form.elements.client;
-  sel.innerHTML = state.data.clients.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + "</option>").join("") + '<option value="__new">+ Новый клиент…</option>';
-  sel.value = edit ? edit.client_id : opts.clientId || repeatFields.clientId || draft?.clientId || repeat?.client_id || (state.view === "client" ? state.clientId : "") || sel.dataset.last || state.data.clients[0].id;
-  if (!sel.value) sel.value = state.data.clients[0].id;
+  selectOrderClient(edit ? edit.client_id : opts.clientId || repeatFields.clientId || draft?.clientId || repeat?.client_id || (state.view === "client" ? state.clientId : "") || sel.dataset.last);
   if (!keep) {
     const source = edit?.source ?? repeatFields.source ?? draft?.source ?? clientById(sel.value)?.source;
     form.elements.source.value = Object.hasOwn(SOURCES, source) ? source : "other";
@@ -2090,7 +2123,7 @@ function openOrder(opts = {}) {
   if (!edit) setTimeout(() => form.elements.title.focus(), 80);
 }
 function markDirty() {
-  if (!state.form) return;
+  if (!state.form || state.form.saving || $("#order-form").elements.client.value === "__new") return;
   state.form.dirty = true; TG.guard(true); saveOrderDraft();
   const sync = $("#calendar-order-sync");
   if (!sync.hidden) {
@@ -2101,8 +2134,13 @@ function markDirty() {
 $("#order-form").addEventListener("input", markDirty);
 $("#order-source").addEventListener("change", () => { state.form.sourceChosen = true; markDirty(); });
 $("#order-form").elements.client.addEventListener("change", (e) => {
-  if (e.target.value === "__new") { $("#order-dialog").close(); openClient({ thenOrder: true }); }
+  if (e.target.value === "__new") {
+    // Вложенный диалог оставляет редактор и его вложения на месте даже при отмене.
+    e.target.value = state.form.selectedClient;
+    openClient({ thenOrder: true });
+  }
   else {
+    state.form.selectedClient = e.target.value;
     e.target.dataset.last = e.target.value;
     if (state.form.mode === "create" && !state.form.sourceChosen) {
       const source = clientById(e.target.value)?.source;
@@ -2160,13 +2198,66 @@ function addLink() {
 }
 $("#link-input").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addLink(); } });
 
+function orderFields(row) {
+  return {
+    clientId: row.client_id, title: row.title, amount: row.amount, source: row.source,
+    dueDate: row.due_date, paymentDate: row.payment_date, note: row.note || "",
+    status: isTalk(row) ? "negotiation" : "active", attachments: row.attachments || []
+  };
+}
+function sameField(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b)) return a === b;
+  // В jsonb порядок ключей объекта может отличаться от исходного.
+  return a.length === b.length && a.every((item, i) =>
+    Object.keys(item).length === Object.keys(b[i]).length && Object.keys(item).every(k => item[k] === b[i][k]));
+}
+function reconcileOrder(base, current, fields, marks) {
+  const before = orderFields(base), latest = orderFields(current);
+  const merged = { ...fields, expectedVersion: current.updated_at };
+  for (const key of Object.keys(before)) {
+    if (sameField(fields[key], before[key])) {
+      // Для этих полей update_order может сохранить текущее значение под блокировкой.
+      merged[key] = ["status", "source", "attachments"].includes(key) ? null : latest[key];
+    }
+    else if (!sameField(before[key], latest[key]) && !sameField(fields[key], latest[key])) throw new Error("order_conflict");
+  }
+  // update_order трактует null как «не менять», в том числе при оплате во время запроса.
+  for (const key of ["delivered", "paid"]) {
+    const marked = Boolean(base[key + "_at"]);
+    merged[key] = marks[key] == null || marks[key] === marked ? null : marks[key];
+  }
+  if (merged.status == null && current.status !== latest.status) merged.status = latest.status;
+  checkOrderStage(merged.status ?? current.status, merged.delivered ?? Boolean(current.delivered_at), merged.paid ?? Boolean(current.paid_at));
+  return merged;
+}
+async function saveOrderEdit(store, uid, base, fields, marks, currentForm) {
+  // Вкладки одного браузера читают актуальную версию по очереди, уже после загрузки файлов.
+  let started = false;
+  const write = async () => {
+    started = true;
+    if (!currentForm()) return;
+    const current = await store.getOrder(uid, base.id);
+    if (!currentForm()) return;
+    if (!current) throw new Error("order_not_found");
+    cacheRow("orders", current);
+    return store.updateOrder(uid, current.id, reconcileOrder(base, current, fields, marks));
+  };
+  try {
+    const locks = globalThis.navigator?.locks;
+    if (locks) return await locks.request("fcrm-order-" + uid + "-" + base.id, write);
+  } catch (error) {
+    // Встроенный браузер может запретить Web Locks. Начатую запись повторять нельзя.
+    if (started || error.name !== "SecurityError") throw error;
+  }
+  return write();
+}
 $("#order-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const form = e.currentTarget, f = form.elements, btn = $("#order-submit"), st = state.form;
-  if (btn.disabled || !st || orderSaveBlocked(st)) return;
+  if (btn.disabled || !st || st.saving || orderSaveBlocked(st)) return;
   const title = f.title.value.trim();
-  const raw = f.amount.value.replace(/[\s ₽]/g, "").replace(",", ".");
-  const amount = Number(raw);
+  const raw = f.amount.value.trim().replace(/\s*₽$/, "");
+  const amount = /^(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)$/.test(raw) ? Number(raw.replace(/\s/g, "")) : NaN;
   const errs = {
     title: title ? "" : "Напишите, что нужно сделать.",
     amount: raw === "" ? "Укажите сумму." : !Number.isInteger(amount) || amount < 1 || amount > 99999999 ? "Сумма — целое число от 1 до 99 999 999 ₽." : "",
@@ -2178,23 +2269,44 @@ $("#order-form").addEventListener("submit", async (e) => {
   showErr("#client-error", clientById(clientId) ? "" : "Выберите клиента.");
   const first = Object.keys(errs).find((k) => errs[k]);
   if (first || !clientById(clientId)) { (first ? f[first] : f.client).focus(); haptic("error"); return; }
-  try { checkOrderStage(st.status, $("#order-delivered").checked, $("#order-paid").checked); }
+  const marks = st.mode === "edit" ? { delivered: $("#order-delivered").checked, paid: $("#order-paid").checked } : {};
+  try { checkOrderStage(st.status, marks.delivered, marks.paid); }
   catch (err) { showErr("#order-error", netMessage(err)); return; }
   showErr("#order-error", "");
   const uid = state.user.id, generation = accountGeneration, store = state.store;
   const currentForm = () => state.form === st && accountGeneration === generation;
+  const fields = { clientId, source: f.source.value, title, amount, dueDate: f.due.value, paymentDate: f.payment.value,
+    note: f.note.value.trim(), status: st.status, attachments: [...st.attachments] };
   await withBusy(btn, "Сохраняем…", async () => {
     st.saving = true;
+    form.inert = true;
     try {
       const folder = st.orderId || st.requestId;
-      const attachments = await store.upload(uid, folder, st.attachments);
+      fields.attachments = await store.upload(uid, folder, fields.attachments);
       if (!currentForm()) return;
-      st.attachments = attachments;
-      const payload = { clientId, source: f.source.value, title, amount, dueDate: f.due.value, paymentDate: f.payment.value, note: f.note.value.trim(), status: st.status, attachments };
-      const row = st.mode === "edit"
-        ? await store.updateOrder(uid, st.orderId, { ...payload, delivered: $("#order-delivered").checked, paid: $("#order-paid").checked })
-        : await store.createOrder(uid, { ...payload, requestId: st.requestId });
-      if (!currentForm() || !await reload() || !currentForm()) return;
+      const uploaded = st.attachments.some(a => a.file);
+      st.attachments = fields.attachments;
+      if (uploaded) saveOrderDraft();
+      let row;
+      if (st.base) {
+        row = await saveOrderEdit(store, uid, st.base, fields, marks, currentForm);
+      } else {
+        row = await store.createOrder(uid, { ...fields, requestId: st.requestId });
+        if (!currentForm()) return;
+        if (!row?.id) throw new Error("order_not_found");
+        const saved = orderFields(row);
+        if (Object.keys(saved).some(k => !sameField(saved[k], fields[k]))) {
+          // После потерянного ответа повторный create_order возвращает первую версию.
+          st.base = row;
+          cacheRow("orders", row);
+          saveOrderDraft();
+          showErr("#order-error", "Этот заказ уже создан на " + money(row.amount) + ". Проверьте поля и нажмите «Сохранить заказ» ещё раз, чтобы обновить его.");
+          return;
+        }
+      }
+      if (!currentForm()) return;
+      await refreshSaved("orders", row, "Заказ сохранён");
+      if (!currentForm()) return;
       const wasEdit = st.mode === "edit";
       if (!wasEdit) clearDraft(st.draftKind);
       state.form = null;
@@ -2204,7 +2316,7 @@ $("#order-form").addEventListener("submit", async (e) => {
       else { go("client", { clientId: row.client_id }); toast(st.repeatOrderId ? "Повторный заказ создан" : "Заказ сохранен в карточке клиента"); }
     } catch (err) {
       if (currentForm()) { showErr("#order-error", netMessage(err)); haptic("error"); }
-    } finally { st.saving = false; }
+    } finally { st.saving = false; form.inert = false; }
   });
 });
 
@@ -2235,7 +2347,7 @@ $("#delete-order-form").addEventListener("submit", async (event) => {
       state.form = null;
       state.data.orders = state.data.orders.filter((row) => row.id !== orderId);
       render();
-      try { if (await reload()) render(); } catch {}
+      try { if (await reload()) render(); } catch { refreshWarning("Заказ удалён"); }
       if (!current()) return;
       haptic("success");
       const messages = {
@@ -2261,6 +2373,7 @@ function openClient(opts = {}) {
   if (opts.clientId && !edit) { toast("Клиент не найден.", true); return; }
   const draft = edit ? null : readDraft("client"), values = edit || draft;
   form.reset(); form.dataset.clientId = edit?.id || "";
+  delete form.dataset.retryId;
   form.dataset.thenOrder = !edit && opts.thenOrder ? "1" : ""; setKind("person");
   form.dataset.requestId = edit ? "" : draft?.requestId || uuid();
   if (values) {
@@ -2290,23 +2403,44 @@ $("#client-form").addEventListener("submit", async (e) => {
   setFieldError(form, "name", "#name-error", name ? "" : "Введите имя клиента.");
   if (!name) { f.name.focus(); haptic("error"); return; }
   const fields = { name, contact: f.contact.value.trim(), note: f.note.value.trim() };
+  const kind = form.dataset.kind || "person", source = f.source.value;
   showErr("#client-form-error", "");
   await withBusy(btn, "Сохраняем…", async () => {
     try {
       saveClientDraft();
-      const row = editId
-        ? await store.updateClient(uid, editId, fields)
-        : await store.createClient(uid, { ...fields, requestId: form.dataset.requestId, kind: form.dataset.kind || "person", source: f.source.value });
+      $(".group", form).inert = true;
+      const target = editId || form.dataset.retryId;
+      const row = target
+        ? await store.updateClient(uid, target, fields)
+        : await store.createClient(uid, { ...fields, requestId: form.dataset.requestId, kind, source });
       if (!currentAccount()) return;
-      await reload();
+      if (!target && (Object.keys(fields).some(k => (row[k] || "") !== fields[k]) ||
+          row.kind !== kind || row.source !== source)) {
+        cacheRow("clients", row);
+        form.dataset.retryId = row.id;
+        setKind(row.kind);
+        f.source.value = row.source;
+        $("#client-kind-field").hidden = $("#client-source-field").hidden = true;
+        showErr("#client-form-error", "Клиент уже создан. Проверьте поля и сохраните ещё раз, чтобы обновить имя, контакт и заметку. Тип и источник останутся прежними.");
+        return;
+      }
+      await refreshSaved("clients", row, "Клиент сохранён");
       if (!currentAccount()) return;
       if (!editId) clearDraft("client");
       if (!$("#client-dialog").open) { render(); return; }
       $("#client-dialog").close();
       haptic("success");
-      if (thenOrder) { $("#order-form").elements.client.dataset.last = row.id; openOrder({ clientId: row.id }); }
+      if (thenOrder) {
+        $("#order-form").elements.client.dataset.last = row.id;
+        if (state.form && $("#order-dialog").open) {
+          selectOrderClient(row.id);
+          if (!state.form.sourceChosen) $("#order-source").value = row.source;
+          markDirty();
+        } else openOrder({ clientId: row.id });
+      }
       else { go("client", { clientId: row.id }); toast(editId ? "Изменения сохранены" : "Клиент добавлен"); }
     } catch (err) { if (currentAccount()) { showErr("#client-form-error", netMessage(err)); haptic("error"); } }
+    finally { $(".group", form).inert = false; }
   });
 });
 
@@ -2334,15 +2468,18 @@ $("#confirm-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const btn = $("#confirm-submit"), p = state.pending;
   if (!p || btn.disabled) return;
+  const current = calendarContext();
   await withBusy(btn, "Сохраняем…", async () => {
     try {
-      await state.store.mark(state.user.id, p.orderId, p.kind);
-      await reload();
+      const row = await state.store.mark(state.user.id, p.orderId, p.kind);
+      if (!current()) return;
+      await refreshSaved("orders", row, "Отметка сохранена");
+      if (!current()) return;
       $("#confirm-dialog").close();
       haptic("success");
       render();
       toast(QUESTIONS[p.kind].done);
-    } catch (err) { showErr("#confirm-error", netMessage(err)); haptic("error"); }
+    } catch (err) { if (current()) { showErr("#confirm-error", netMessage(err)); haptic("error"); } }
   });
 });
 $("#confirm-dialog").addEventListener("close", () => { state.pending = null; });
@@ -2353,12 +2490,33 @@ async function withBusy(btn, label, fn) {
   const old = btn.innerHTML; btn.disabled = true; btn.textContent = label; TG.busy(true);
   try { return await fn(); } finally { btn.disabled = false; btn.innerHTML = old; TG.busy(false); }
 }
+let loadEpoch = 0;
+function cacheRow(table, row) {
+  ++loadEpoch;
+  const rows = state.data[table], i = rows.findIndex(item => item.id === row.id);
+  if (i < 0) rows.push(row);
+  else rows[i] = row;
+}
+function refreshWarning(message) {
+  showErr("#global-banner", message + ". Не удалось обновить список. Обновите страницу, когда появится связь.");
+}
+async function refreshSaved(table, row, message) {
+  // Запись уже подтверждена. Ошибка чтения не должна повторно отправлять форму.
+  cacheRow(table, row);
+  try { await reload(); }
+  catch { refreshWarning(message); }
+}
 async function reload() {
   const uid = state.user?.id, generation = accountGeneration;
   if (!uid) return false;
-  const data = await state.store.loadAll(uid);
-  if (state.user?.id !== uid || generation !== accountGeneration) return false;
+  const epoch = ++loadEpoch;
+  const current = () => epoch === loadEpoch && state.user?.id === uid && generation === accountGeneration;
+  let data;
+  try { data = await state.store.loadAll(uid); }
+  catch (err) { if (!current()) return false; throw err; }
+  if (!current()) return false;
   state.data = data;
+  $("#global-banner").hidden = true;
   return true;
 }
 async function openAttachment(orderId, attId) {
@@ -2398,6 +2556,11 @@ function eventCsvRows() {
 }
 
 function exportCsv() {
+  if (!$("#global-banner").hidden) {
+    $("#menu-dialog").close();
+    toast("Журнал загружен не полностью. Обновите страницу перед выгрузкой CSV.", true);
+    return;
+  }
   if (inTelegram) openCsvPreview();
   else downloadCsv(eventCsvRows());
 }
@@ -2546,7 +2709,7 @@ function openMenu() {
   openDialog($("#menu-dialog"));
   loadCalendarProfile();
 }
-$("#tax-regime").addEventListener("change", (e) => { safeStorage("set", "fcrm-tax", e.target.value); haptic("select"); if (state.view === "metrics") renderMetrics(); });
+$("#tax-regime").addEventListener("change", (e) => { safeStorage("set", taxKey(), e.target.value); haptic("select"); if (state.view === "metrics") renderMetrics(); });
 $("#client-search").addEventListener("input", (e) => { state.search = e.target.value; renderClientList(); });
 window.addEventListener("storage", async (e) => { if (e.key === "fcrm-local-v3" && state.user && state.store.mode === "local") { await reload(); render(); } });
 
@@ -2830,7 +2993,9 @@ async function enterApp() {
   }
   if (state.user?.id !== uid || generation !== accountGeneration || authUI.recovery) return;
   state.store.logOpen(uid).then(async () => {
-    try { if (state.user?.id === uid && generation === accountGeneration && await reload() && state.view === "metrics") renderMetrics(); } catch {}
+    try {
+      if (state.user?.id === uid && generation === accountGeneration && await reload()) render();
+    } catch {}
   }).catch(() => {});
   $("#loading").hidden = true; $("#app").hidden = false;
   const want = new URLSearchParams(location.search).get("view") || (inTelegram ? tg.initDataUnsafe?.start_param || "" : "");

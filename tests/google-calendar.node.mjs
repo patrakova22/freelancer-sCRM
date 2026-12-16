@@ -16,7 +16,7 @@ const env = {
   GOOGLE_CALENDAR_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
 };
 
-function setup() {
+function setup({ config = {}, missingOrderService = false } = {}) {
   const links = [], connections = [], intents = [], orders = [
     { owner_id: A, id: orderId, title: "Тестовый дедлайн", due_date: "2026-12-31" },
     { owner_id: B, id: secondOrder, title: "Второй дедлайн", due_date: "2027-01-02" },
@@ -35,6 +35,7 @@ function setup() {
     }
     if (url.origin === supabase) {
       if (url.pathname === "/rest/v1/rpc/calendar_order_operation") {
+        if (missingOrderService) return response({}, 404);
         assert.equal(options.headers.Authorization, "Bearer test-service-key");
         const { p_owner, p_order, p_lease, p_action } = JSON.parse(options.body);
         const order = orders.find(item => item.id === p_order && item.owner_id === p_owner && !item.deleted_at);
@@ -128,7 +129,7 @@ function setup() {
     return response(event);
   }
 
-  const handler = createCalendarHandler(env, transport, () => timestamp);
+  const handler = createCalendarHandler({ ...env, ...config }, transport, () => timestamp);
   const post = (who, action, input = {}, origin = new URL(app).origin) => handler(new Request(edge, {
     method: "POST", headers: { Origin: origin, Authorization: "Bearer " + who },
     body: JSON.stringify({ action, ...input }),
@@ -307,6 +308,37 @@ test("disconnected account deletes only the CRM order", async () => {
   assert.equal(orders[0].deleted_at, true);
   assert.equal(events.size, 1);
   assert.equal(operations.length, count);
+});
+
+test("deletion of an unlinked order needs authentication but no Google credentials", async () => {
+  const { post, orders, operations } = setup({ config: {
+    GOOGLE_CALENDAR_CLIENT_ID: "", GOOGLE_CALENDAR_CLIENT_SECRET: "", GOOGLE_CALENDAR_ENCRYPTION_KEY: ""
+  } });
+  const deletion = { orderId, day: "2026-12-13" };
+  assert.equal((await post("bad", "delete", deletion)).status, 401);
+  assert.equal((await post("A", "start")).status, 503);
+  assert.equal((await (await post("A", "delete", deletion)).json()).calendar, "none");
+  assert.equal(orders[0].deleted_at, true);
+  assert.equal((await (await post("A", "delete", deletion)).json()).calendar, "already_deleted");
+  assert.deepEqual(operations, []);
+});
+
+test("missing credentials never silently discard the order with a connected event", async () => {
+  const { post, orders, connections, links } = setup({ config: { GOOGLE_CALENDAR_ENCRYPTION_KEY: "" } });
+  connections.push({ owner_id: A, state: "connected", google_subject: "googleA" });
+  links.push({ owner_id: A, order_id: orderId, google_subject: "googleA" });
+  const response = await post("A", "delete", { orderId, day: "2026-12-13" });
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, "not_configured");
+  assert.equal(orders[0].deleted_at, undefined);
+});
+
+test("missing order service is reported separately from Google failures", async () => {
+  const { post, orders } = setup({ missingOrderService: true });
+  const response = await post("A", "delete", { orderId, day: "2026-12-13" });
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, "order_service_unavailable");
+  assert.equal(orders[0].deleted_at, undefined);
 });
 
 test("missing environment returns a controlled response", async () => {

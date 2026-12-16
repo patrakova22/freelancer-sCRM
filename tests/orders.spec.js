@@ -9,7 +9,7 @@ test("order validates required fields and integer amount boundaries before savin
   await page.locator("#order-submit").click();
   for (const id of ["title", "amount", "due", "payment"]) await expect(page.locator(`#${id}-error`)).toBeVisible();
   await fillOrder(page);
-  for (const amount of ["0", "-1", "1,50", "100000000", "abc"]) {
+  for (const amount of ["0", "-1", "1,50", "100000000", "abc", "1e4", "0x10", "1 00"]) {
     await page.locator("#order-amount").fill(amount);
     await page.locator("#order-submit").click();
     await expect(page.locator("#amount-error")).toContainText("целое число");
