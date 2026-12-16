@@ -22,7 +22,7 @@ function setup() {
     { owner_id: B, id: secondOrder, title: "Второй дедлайн", due_date: "2027-01-02" },
   ];
   const tables = { orders, google_calendar_connections: connections, google_calendar_oauth: intents, google_calendar_events: links };
-  const events = new Map(), revoked = new Set(), operations = [];
+  const events = new Map(), revoked = new Set(), operations = [], leases = new Map();
   let timestamp = Date.parse("2026-12-13T10:00:00Z");
   let dropNextInsert = false, googleFailed = false;
   let delayInsert;
@@ -34,6 +34,24 @@ function setup() {
       return owner ? response({ id: owner }) : response({}, 401);
     }
     if (url.origin === supabase) {
+      if (url.pathname === "/rest/v1/rpc/calendar_order_operation") {
+        assert.equal(options.headers.Authorization, "Bearer test-service-key");
+        const { p_owner, p_order, p_lease, p_action } = JSON.parse(options.body);
+        const order = orders.find(item => item.id === p_order && item.owner_id === p_owner && !item.deleted_at);
+        if (!order) return response([{ status: "missing" }]);
+        const lease = leases.get(p_order);
+        if (p_action === "acquire") {
+          if (lease) return response([{ status: "busy" }]);
+          leases.set(p_order, p_lease);
+          return response([{ status: "acquired" }]);
+        }
+        if (lease !== p_lease) return response([{ status: "busy" }]);
+        leases.delete(p_order);
+        if (p_action === "release") return response([{ status: "released" }]);
+        assert.equal(p_action, "delete");
+        order.deleted_at = true;
+        return response([{ status: "deleted" }]);
+      }
       const table = url.pathname.split("/").at(-1);
       const list = tables[table];
       assert.ok(list, url.href);
@@ -41,7 +59,7 @@ function setup() {
       if (table === "orders") {
         const owner = { A, B }[options.headers.Authorization?.slice(7)];
         if (!owner || options.headers.apikey !== "test-anon-key" || options.method !== "GET") return response({}, 403);
-        visibleRows = list.filter((row) => row.owner_id === owner);
+        visibleRows = list.filter((row) => row.owner_id === owner && !row.deleted_at);
       } else {
         assert.equal(options.headers.Authorization, "Bearer test-service-key");
       }
@@ -102,6 +120,10 @@ function setup() {
       return response(created);
     }
     assert.equal(options.headers["If-Match"], event.etag);
+    if (options.method === "DELETE") {
+      events.delete(eventKey);
+      return new Response(null, { status: 204 });
+    }
     Object.assign(event, body, { etag: '"2"' });
     return response(event);
   }
@@ -214,6 +236,7 @@ test("a lost response, temporary Google failure and single-flight writes recover
   const one = post("A", "sync", { orderId });
   while (!operations.some((entry) => entry[1] === "POST")) await new Promise((resolve) => setTimeout(resolve, 5));
   assert.equal((await (await post("A", "sync", { orderId })).json()).error, "event_retry");
+  assert.equal((await (await post("A", "delete", { orderId, day: "2026-12-13" })).json()).error, "event_retry");
   release();
   assert.equal((await one).status, 503);
   setGoogleFailure(true);
@@ -253,6 +276,37 @@ test("explicit sync restores an event Google marked as deleted", async () => {
   assert.equal(restored.change, "created");
   assert.notEqual(restored.url, first.url);
   assert.equal([...events.values()].filter((event) => event.status === "confirmed").length, 1);
+});
+
+test("deletion retries a calendar failure, removes only the linked event and is idempotent", async () => {
+  const { connect, post, orders, events, setGoogleFailure } = setup();
+  const deletion = { orderId, day: "2026-12-13" };
+  await connect("A", "googleA");
+  await post("A", "sync", { orderId });
+  assert.equal(events.size, 1);
+  assert.equal((await (await post("B", "delete", deletion)).json()).calendar, "already_deleted");
+  assert.equal(events.size, 1);
+  setGoogleFailure(true);
+  assert.equal((await post("A", "delete", deletion)).status, 502);
+  assert.equal(orders[0].deleted_at, undefined);
+  setGoogleFailure(false);
+  assert.equal((await (await post("A", "delete", deletion)).json()).calendar, "deleted");
+  assert.equal(events.size, 0);
+  assert.equal(orders[0].deleted_at, true);
+  assert.equal((await (await post("A", "delete", deletion)).json()).calendar, "already_deleted");
+  assert.equal((await post("A", "sync", { orderId })).status, 404);
+});
+
+test("disconnected account deletes only the CRM order", async () => {
+  const { connect, post, orders, events, operations } = setup();
+  await connect("A", "googleA");
+  await post("A", "sync", { orderId });
+  await post("A", "disconnect");
+  const count = operations.length;
+  assert.equal((await (await post("A", "delete", { orderId, day: "2026-12-13" })).json()).calendar, "skipped");
+  assert.equal(orders[0].deleted_at, true);
+  assert.equal(events.size, 1);
+  assert.equal(operations.length, count);
 });
 
 test("missing environment returns a controlled response", async () => {

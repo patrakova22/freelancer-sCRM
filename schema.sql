@@ -79,10 +79,11 @@ create table if not exists public.events (
   is_demo     boolean not null default false,
   created_at  timestamptz not null default now()
 );
+alter table public.events add column if not exists order_title text;
 alter table public.events drop constraint if exists events_type_check;
 alter table public.events add constraint events_type_check check (type in (
   'app_opened', 'client_created', 'order_created', 'order_updated', 'order_started',
-  'order_delivered', 'delivery_unmarked', 'payment_marked', 'payment_unmarked'));
+  'order_delivered', 'delivery_unmarked', 'payment_marked', 'payment_unmarked', 'order_deleted'));
 
 -- Одно событие «Заказ создан» на заказ. Отметки можно снимать и ставить заново,
 -- поэтому для них дубли предотвращает условие «ещё не отмечено» в функциях ниже.
@@ -112,24 +113,26 @@ create policy clients_insert on public.clients for insert to authenticated with 
 create policy clients_update on public.clients for update to authenticated
   using (owner_id = auth.uid()) with check (owner_id = auth.uid());
 
+alter table public.orders add column if not exists deleted_at timestamptz;
+
 drop policy if exists orders_select on public.orders;
 drop policy if exists orders_insert on public.orders;
 drop policy if exists orders_update on public.orders;
-create policy orders_select on public.orders for select to authenticated using (owner_id = auth.uid());
+create policy orders_select on public.orders for select to authenticated using (owner_id = auth.uid() and deleted_at is null);
 -- Заказ можно привязать только к своему клиенту — и при создании, и при редактировании.
 create policy orders_insert on public.orders for insert to authenticated
   with check (owner_id = auth.uid()
     and exists (select 1 from public.clients c where c.id = client_id and c.owner_id = auth.uid()));
 create policy orders_update on public.orders for update to authenticated
-  using (owner_id = auth.uid())
-  with check (owner_id = auth.uid()
+  using (owner_id = auth.uid() and deleted_at is null)
+  with check (owner_id = auth.uid() and deleted_at is null
     and exists (select 1 from public.clients c where c.id = client_id and c.owner_id = auth.uid()));
 
 drop policy if exists events_select on public.events;
 drop policy if exists events_insert on public.events;
 create policy events_select on public.events for select to authenticated using (owner_id = auth.uid());
 create policy events_insert on public.events for insert to authenticated
-  with check (owner_id = auth.uid()
+  with check (owner_id = auth.uid() and type <> 'order_deleted'
     and (client_id is null or exists (select 1 from public.clients c where c.id = client_id and c.owner_id = auth.uid()))
     and (order_id is null or exists (select 1 from public.orders o where o.id = order_id and o.owner_id = auth.uid())));
 -- Политик на удаление нет: журнал событий и записи из приложения не удаляются.
