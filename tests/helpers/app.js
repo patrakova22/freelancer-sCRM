@@ -156,6 +156,17 @@ export const test = base.extend({
         if (url.hostname === "cdn.jsdelivr.net" && url.pathname.includes("@supabase/supabase-js")) {
           return route.fulfill({ contentType: "application/javascript", body: sdk });
         }
+        if (url.hostname.endsWith(".supabase.co") && url.pathname === "/functions/v1/google-calendar") {
+          const headers = {
+            "access-control-allow-origin": "https://crm.test",
+            "access-control-allow-methods": "POST, OPTIONS",
+            "access-control-allow-headers": "authorization, apikey, content-type"
+          };
+          if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+          const { action } = route.request().postDataJSON();
+          if (action === "status") return route.fulfill({ headers, json: { state: "disconnected" } });
+          if (action === "order") return route.fulfill({ status: 409, headers, json: { error: "calendar_disconnected" } });
+        }
         if (url.hostname === "telegram.org") return route.fulfill({ contentType: "application/javascript", body: "" });
         if (["fonts.googleapis.com", "fonts.gstatic.com"].includes(url.hostname)) return route.fulfill({ contentType: "text/css", body: "" });
         unexpected.push(url.origin + url.pathname);
