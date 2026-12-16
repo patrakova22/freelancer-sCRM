@@ -2388,13 +2388,29 @@ function eventCsvRows() {
 }
 
 function exportCsv() {
-  const rows = eventCsvRows();
-  if (!inTelegram) { downloadCsv(rows); return; }
-  const [header, ...entries] = rows;
+  if (inTelegram) openCsvPreview();
+  else downloadCsv(eventCsvRows());
+}
+
+function openCsvPreview() {
+  const [header, ...entries] = eventCsvRows();
   $("#csv-preview").innerHTML = "<thead><tr>" + header.map((cell) => '<th scope="col">' + esc(cell) + "</th>").join("")
     + "</tr></thead><tbody>" + entries.map((row) => "<tr>" + row.map((cell) => "<td>" + esc(cell) + "</td>").join("") + "</tr>").join("")
     + "</tbody>";
   openDialog($("#csv-dialog"));
+}
+
+function csvBrowserAccount() {
+  return new URLSearchParams(location.hash.slice(1)).get("csv-account");
+}
+
+function saveCsvPreview() {
+  // Telegram Web embeds the Mini App in an iframe that blocks downloads.
+  if (inTelegram && window.self !== window.top) {
+    const url = new URL(location.pathname, location.origin);
+    url.hash = new URLSearchParams({ "csv-account": state.user.id }).toString();
+    TG.open(url.href);
+  } else downloadCsv(eventCsvRows(), inTelegram);
 }
 
 async function downloadCsv(rows, preferShare = false) {
@@ -2508,7 +2524,7 @@ document.addEventListener("click", (e) => {
       break;
     case "delete-order": openDeleteOrder(); break;
     case "export": exportCsv(); break;
-    case "save-csv": downloadCsv(eventCsvRows(), true); break;
+    case "save-csv": saveCsvPreview(); break;
     case "logout": logout(); break;
     case "menu": openMenu(); break;
   }
@@ -2755,6 +2771,7 @@ window.addEventListener("resize", () => syncViewport());
 function showAuth(mode = "signin") {
   $("#loading").hidden = true; $("#app").hidden = true; $("#auth").hidden = false;
   setAuthMode(mode); TG.hideMain(); syncBack();
+  if (mode === "signin" && csvBrowserAccount()) showErr("#auth-notice", "Для сохранения CSV войдите в тот же аккаунт CRM, что и в Telegram.");
 }
 async function enterApp() {
   const uid = state.user?.id, generation = accountGeneration;
@@ -2775,6 +2792,20 @@ async function enterApp() {
   if (want === "funnel") state.clientsMode = "funnel";
   go(want === "funnel" ? "clients" : ["today", "clients", "metrics"].includes(want) ? want : "today", { focus: false });
   await resumeCalendarFlow();
+  const csvAccount = csvBrowserAccount();
+  if (!csvAccount || inTelegram || state.user?.id !== uid) return;
+  if (csvAccount !== uid) {
+    toast("Для сохранения CSV выйдите из этого аккаунта и войдите в тот же аккаунт CRM, что и в Telegram.", true);
+    openMenu();
+    return;
+  }
+  if ($("#global-banner").hidden) {
+    const url = new URL(location.href), hash = new URLSearchParams(url.hash.slice(1));
+    hash.delete("csv-account");
+    url.hash = hash.toString();
+    history.replaceState(null, "", url);
+    openCsvPreview();
+  }
 }
 async function boot() {
   state.clientsMode = safeStorage("get", "fcrm-cmode") || "funnel";

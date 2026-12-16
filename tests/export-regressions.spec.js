@@ -120,3 +120,25 @@ test("Telegram deletion confirms, preserves history, and CSV preview supports da
   await expect(preview).toBeHidden();
   await expect(page.locator("#menu-dialog")).toBeVisible();
 });
+
+test("the browser export opens for the same signed-in CRM account", async ({ page, app }) => {
+  await app({ local: true, localData: {
+    users: [{ id: "alice", email: "alice@example.test" }], session: "alice", clients: [], orders: [],
+    events: [event()]
+  } }, "/freelancer-sCRM/#csv-account=alice");
+  const preview = page.locator("#csv-dialog");
+  await expect(preview).toBeVisible();
+  expect(new URL(page.url()).hash).toBe("");
+  const downloading = page.waitForEvent("download");
+  await preview.getByRole("button", { name: "Сохранить CSV" }).click();
+  expect((await downloading).suggestedFilename()).toMatch(/^events-.*\.csv$/);
+});
+
+test("the browser export never opens another CRM account's journal", async ({ page, app }) => {
+  await app({ local: true, localData: {
+    users: [{ id: "alice", email: "alice@example.test" }], session: "alice", clients: [], orders: [], events: []
+  } }, "/freelancer-sCRM/#csv-account=bob");
+  await expect(page.locator("#menu-dialog")).toBeVisible();
+  await expect(page.locator("#csv-dialog")).toBeHidden();
+  await expect(page.locator("#toast")).toContainText("войдите в тот же аккаунт");
+});
