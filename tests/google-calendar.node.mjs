@@ -11,7 +11,7 @@ const orderId = "bed8c6b3-892d-402e-a867-88c40ada648a";
 const secondOrder = "39b30fa4-2651-42eb-967b-477abef0ec88";
 const calendarScope = "https://www.googleapis.com/auth/calendar.events.owned";
 const env = {
-  SUPABASE_URL: supabase, SUPABASE_SERVICE_ROLE_KEY: "test-service-key", GOOGLE_CALENDAR_APP_URL: app,
+  SUPABASE_URL: supabase, SUPABASE_ANON_KEY: "test-anon-key", SUPABASE_SERVICE_ROLE_KEY: "test-service-key", GOOGLE_CALENDAR_APP_URL: app,
   GOOGLE_CALENDAR_CLIENT_ID: "test-client", GOOGLE_CALENDAR_CLIENT_SECRET: "test-secret",
   GOOGLE_CALENDAR_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
 };
@@ -34,11 +34,19 @@ function setup() {
       return owner ? response({ id: owner }) : response({}, 401);
     }
     if (url.origin === supabase) {
-      assert.equal(options.headers.Authorization, "Bearer test-service-key");
-      const list = tables[url.pathname.split("/").at(-1)];
+      const table = url.pathname.split("/").at(-1);
+      const list = tables[table];
       assert.ok(list, url.href);
+      let visibleRows = list;
+      if (table === "orders") {
+        const owner = { A, B }[options.headers.Authorization?.slice(7)];
+        if (!owner || options.headers.apikey !== "test-anon-key" || options.method !== "GET") return response({}, 403);
+        visibleRows = list.filter((row) => row.owner_id === owner);
+      } else {
+        assert.equal(options.headers.Authorization, "Bearer test-service-key");
+      }
       const filters = [...url.searchParams].filter(([key]) => !["limit", "select", "on_conflict"].includes(key));
-      const matches = list.filter((row) => filters.every(([key, value]) => {
+      const matches = visibleRows.filter((row) => filters.every(([key, value]) => {
         if (key === "or") return !row.sync_until || row.sync_until < value.split("sync_until.lt.")[1].slice(0, -1);
         if (value.startsWith("eq.")) return String(row[key]) === value.slice(3);
         if (value.startsWith("neq.")) return String(row[key]) !== value.slice(4);
@@ -183,6 +191,7 @@ test("writes only the owner's orders to their own Google account; repeat and dat
   await connect("A", "googleA");
   await connect("B", "googleB");
   assert.equal((await post("B", "sync", { orderId })).status, 404);
+  assert.equal((await post("A", "order", { orderId })).status, 200);
   const first = await (await post("A", "sync", { orderId })).json();
   assert.equal(first.change, "created");
   assert.equal((await (await post("A", "sync", { orderId })).json()).change, "unchanged");

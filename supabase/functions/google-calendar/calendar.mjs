@@ -48,6 +48,7 @@ export function createCalendarHandler(env, request = fetch, now = Date.now) {
   const site = new URL(env.GOOGLE_CALENDAR_APP_URL || "https://patrakova22.github.io/freelancer-sCRM/");
   const callback = env.GOOGLE_CALENDAR_REDIRECT_URI || root + "/functions/v1/google-calendar";
   const service = env.SUPABASE_SERVICE_ROLE_KEY;
+  const anon = env.SUPABASE_ANON_KEY;
   const client = env.GOOGLE_CALENDAR_CLIENT_ID;
   const oauthSecret = env.GOOGLE_CALENDAR_CLIENT_SECRET;
   const keyText = env.GOOGLE_CALENDAR_ENCRYPTION_KEY;
@@ -71,19 +72,28 @@ export function createCalendarHandler(env, request = fetch, now = Date.now) {
     return { status: response.status, ok: response.ok, data: await response.json().catch(() => null) };
   }
 
-  async function db(table, filters = {}, method = "GET", data, resolution) {
+  const dbUsing = (credentials) => async (table, filters = {}, method = "GET", data, resolution) => {
     const url = new URL(root + "/rest/v1/" + table);
     for (const [name, value] of Object.entries(filters)) url.searchParams.set(name, value);
     const result = await upstream(url, {
       method,
       headers: {
-        apikey: service, Authorization: "Bearer " + service, "Content-Type": "application/json",
+        ...credentials, "Content-Type": "application/json",
         Prefer: ["return=representation", resolution].filter(Boolean).join(","),
       },
       body: data === undefined ? undefined : JSON.stringify(data),
     });
     if (!result.ok || !Array.isArray(result.data)) throw new Failure("storage_error", 503);
     return result.data;
+  };
+  const db = dbUsing({ apikey: service, Authorization: "Bearer " + service });
+
+  async function readOrder(owner, id, authorization) {
+    if (!anon) throw new Failure("not_configured", 503);
+    // Keep order reads subject to the same RLS policies as the CRM.
+    const userDb = dbUsing({ apikey: anon, Authorization: authorization });
+    const [order] = await userDb("orders", { id: "eq." + id, owner_id: "eq." + owner, select: "id,title,due_date", limit: 1 });
+    return order;
   }
 
   async function connection(owner) {
@@ -214,10 +224,10 @@ export function createCalendarHandler(env, request = fetch, now = Date.now) {
     return access.access_token;
   }
 
-  async function orderContext(owner, row, id) {
+  async function orderContext(owner, row, id, authorization) {
     if (!uuid.test(id ?? "")) throw new Failure("invalid_order");
     if (row?.state !== "connected") throw new Failure(row?.state === "revoked" ? "calendar_revoked" : "calendar_disconnected", 409);
-    const [order] = await db("orders", { id: "eq." + id, owner_id: "eq." + owner, select: "id,title,due_date", limit: 1 });
+    const order = await readOrder(owner, id, authorization);
     if (!order) throw new Failure("order_not_found", 404);
     const filter = { owner_id: "eq." + owner, google_subject: "eq." + row.google_subject, order_id: "eq." + order.id };
     const [link] = await db(eventTable, filter);
@@ -238,7 +248,7 @@ export function createCalendarHandler(env, request = fetch, now = Date.now) {
     return { url: safeLink(link?.event_url), eventDate: link?.due_date ?? null, savedDate: order.due_date };
   }
 
-  async function syncOrder(owner, row, context, secretKey) {
+  async function syncOrder(owner, row, context, secretKey, authorization) {
     const { order, filter, link } = context;
     deadlineDates(order.due_date);
     const marker = hex(await digest(owner + ":" + row.google_subject + ":" + order.id));
@@ -254,7 +264,7 @@ export function createCalendarHandler(env, request = fetch, now = Date.now) {
     if (!locked) throw new Failure("event_retry", 409);
     const lockedFilter = { ...filter, sync_token: "eq." + lease };
     try {
-      const [current] = await db("orders", { id: "eq." + order.id, owner_id: "eq." + owner, select: "id,title,due_date", limit: 1 });
+      const current = await readOrder(owner, order.id, authorization);
       if (!current) throw new Failure("order_not_found", 404);
       return await writeEvent(owner, row, current, lockedFilter, locked, marker, secretKey);
     } finally {
@@ -351,8 +361,9 @@ export function createCalendarHandler(env, request = fetch, now = Date.now) {
         return reply(publicState(updated));
       }
       if (body.action === "order" || body.action === "sync") {
-        const context = await orderContext(owner, row, body.orderId);
-        return reply(body.action === "sync" ? await syncOrder(owner, row, context, secretKey) : eventState(context.link, context.order));
+        const authorization = req.headers.get("Authorization");
+        const context = await orderContext(owner, row, body.orderId, authorization);
+        return reply(body.action === "sync" ? await syncOrder(owner, row, context, secretKey, authorization) : eventState(context.link, context.order));
       }
       throw new Failure("invalid_request");
     } catch (error) {
