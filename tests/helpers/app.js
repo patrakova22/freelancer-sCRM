@@ -156,6 +156,17 @@ export const test = base.extend({
         if (url.hostname === "cdn.jsdelivr.net" && url.pathname.includes("@supabase/supabase-js")) {
           return route.fulfill({ contentType: "application/javascript", body: sdk });
         }
+        if (url.hostname.endsWith(".supabase.co") && url.pathname === "/auth/v1/user") {
+          const headers = {
+            "access-control-allow-origin": "https://crm.test",
+            "access-control-allow-headers": "authorization, apikey"
+          };
+          if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+          if (route.request().headers().authorization !== "Bearer valid-signup") {
+            return route.fulfill({ status: 401, headers, json: {} });
+          }
+          return route.fulfill({ headers, json: { ...alice, email_confirmed_at: "2026-12-16T12:00:00Z" } });
+        }
         if (url.hostname.endsWith(".supabase.co") && url.pathname === "/functions/v1/google-calendar") {
           const headers = {
             "access-control-allow-origin": "https://crm.test",

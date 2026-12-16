@@ -593,6 +593,15 @@ details[open]>.event-summary .ico{transform:rotate(90deg)}
 
 <div id="loading" class="loading"><div><div class="spinner"></div>Загружаем…</div></div>
 
+<section id="signup-result" class="auth" aria-labelledby="signup-title" hidden>
+  <div class="auth-hero" role="status" aria-atomic="true">
+    <span class="logo" aria-hidden="true"><svg class="ico"><use href="#i-bolt"/></svg></span>
+    <h1 id="signup-title">Проверяем подтверждение…</h1>
+    <p>Это займёт несколько секунд.</p>
+  </div>
+  <a class="btn btn-ink btn-block" href="https://t.me/tgtest_borobot" rel="noreferrer" hidden>Открыть бота в Telegram</a>
+</section>
+
 <!-- Вход -->
 <form id="auth" class="auth" novalidate hidden>
   <div class="auth-hero">
@@ -883,6 +892,7 @@ details[open]>.event-summary .ico{transform:rotate(90deg)}
    URL проекта и anon key: Supabase → Project Settings → API.
    Без них приложение хранит данные только в этом браузере. */
 const CONFIG = {
+  CONFIRMATION_URL: "https://patrakova22.github.io/freelancer-sCRM/?auth=confirmed",
   SUPABASE_URL: "https://tbojqtqxkxdwfldsybrp.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_8NgwCVQFq1PxOF6IJe7c-Q_gBejS_Ms"
 };
@@ -2547,7 +2557,12 @@ const RECOVERY_KEY = "fcrm-password-recovery";
 // Read the callback before the SDK consumes its fragment. Never persist its tokens ourselves.
 const authCallback = (() => {
   const url = new URL(location.href), hash = new URLSearchParams(url.hash.slice(1));
-  return { recovery: hash.get("type") === "recovery", error: hash.get("error_code") || hash.get("error") || url.searchParams.get("error_code") || url.searchParams.get("error") };
+  const type = hash.get("type"), action = url.searchParams.get("auth");
+  return {
+    recovery: type === "recovery",
+    signup: type !== "recovery" && action !== "recovery" && (type === "signup" || action === "confirmed"),
+    error: [hash, url.searchParams].some(params => params.has("error_code") || params.has("error") || params.has("error_description"))
+  };
 })();
 function recoveryMarker(uid) {
   try {
@@ -2556,6 +2571,8 @@ function recoveryMarker(uid) {
   } catch {}
 }
 function authRedirect(kind) {
+  // Письмо могут открыть на другом устройстве, где localhost недоступен.
+  if (kind === "confirmed") return CONFIG.CONFIRMATION_URL;
   const url = new URL(location.pathname, location.origin);
   url.searchParams.set("auth", kind);
   return url.href;
@@ -2563,11 +2580,39 @@ function authRedirect(kind) {
 function clearAuthLocation() {
   const url = new URL(location.href), hash = new URLSearchParams(url.hash.slice(1));
   ["auth", "code", "error", "error_code", "error_description"].forEach((key) => url.searchParams.delete(key));
-  if (["access_token", "refresh_token", "error", "error_code", "type"].some((key) => hash.has(key))) {
+  if (["access_token", "refresh_token", "error", "error_code", "error_description", "type"].some((key) => hash.has(key))) {
     ["access_token", "refresh_token", "expires_in", "expires_at", "token_type", "type", "error", "error_code", "error_description"].forEach((key) => hash.delete(key));
     url.hash = hash.toString();
   }
   history.replaceState(null, "", url);
+}
+async function showSignupResult() {
+  const token = new URLSearchParams(location.hash.slice(1)).get("access_token");
+  clearAuthLocation();
+  const result = $("#signup-result");
+  $("#loading").hidden = true;
+  result.hidden = false;
+  function show(title, message) {
+    $("h1", result).textContent = title;
+    $("p", result).textContent = message;
+    $("a", result).hidden = false;
+  }
+  if (authCallback.error || !token) {
+    show("Ссылка недействительна или устарела", "Попробуйте войти в Telegram Mini App. Если почта ещё не подтверждена, запросите новое письмо.");
+    return;
+  }
+  try {
+    // Проверяем токен из письма до запуска SDK, не сохраняя сессию в браузере.
+    const response = await fetch(CONFIG.SUPABASE_URL + "/auth/v1/user", {
+      headers: { apikey: CONFIG.SUPABASE_ANON_KEY, Authorization: "Bearer " + token },
+      cache: "no-store", redirect: "error", signal: AbortSignal.timeout?.(15000)
+    });
+    if (!response.ok || !(await response.json()).email_confirmed_at) throw new Error();
+    $("use", result).setAttribute("href", "#i-check");
+    show("Спасибо за подтверждение!", "Можете вернуться на страницу входа в Telegram Mini App.");
+  } catch {
+    show("Не удалось проверить подтверждение", "Вернитесь в Telegram Mini App и попробуйте войти. Если почта не подтверждена, запросите новое письмо.");
+  }
 }
 function authError(err) {
   const code = err?.code;
@@ -2833,6 +2878,7 @@ async function boot() {
   syncViewport();
   applyTheme();
   const live = CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY;
+  if (live && authCallback.signup) return showSignupResult();
   state.store = live ? new SupaStore(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY) : new LocalStore();
   try { await state.store.init(handleAuthEvent); }
   catch { $("#loading").innerHTML = '<div class="banner">Не удалось подключиться к базе. Проверьте интернет и обновите страницу.</div>'; return; }
