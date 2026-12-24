@@ -845,6 +845,13 @@ details[open]>.event-summary .ico{transform:rotate(90deg)}
       <button class="btn btn-ink" id="calendar-connect" type="button" hidden>Подключить Google Calendar</button>
       <button class="btn" id="calendar-disconnect" type="button" hidden>Отключить Google Calendar</button>
     </section>
+    <section class="calendar-panel" id="digest-profile" aria-labelledby="digest-profile-title" hidden>
+      <h3 id="digest-profile-title">Утренняя сводка в Telegram</h3>
+      <p class="help" id="digest-profile-status" role="status"></p>
+      <button class="btn btn-ink" id="digest-enable" type="button" hidden>Включить сводку</button>
+      <button class="btn" id="digest-preview" type="button" hidden>Прислать сводку сейчас</button>
+      <button class="btn" id="digest-disable" type="button" hidden>Выключить сводку</button>
+    </section>
     <div class="menu">
       <button class="menu-item" type="button" data-action="export"><span class="chip-ico lime"><svg class="ico"><use href="#i-download"/></svg></span><span>Скачать журнал событий<small>CSV для таблиц</small></span></button>
       <button class="menu-item" type="button" data-action="logout"><span class="chip-ico late"><svg class="ico"><use href="#i-logout"/></svg></span><span>Выйти</span></button>
@@ -1846,6 +1853,83 @@ $("#calendar-disconnect").addEventListener("click", async () => {
   }
 });
 
+/* ───────────── Утренняя сводка в Telegram ───────────── */
+let digestEpoch = 0, digestInfo = null;
+const digestMessages = {
+  not_configured: "Сводка пока недоступна на этом стенде.",
+  login_required: "Войдите в CRM повторно.",
+  telegram_required: "Откройте CRM из бота в Telegram, чтобы включить сводку.",
+  telegram_invalid: "Telegram не подтвердил аккаунт. Закройте и снова откройте CRM из бота.",
+  telegram_expired: "Сессия Telegram устарела. Закройте и снова откройте CRM из бота.",
+  telegram_blocked: "Бот не может написать вам. Нажмите «Старт» в чате с ботом и включите сводку снова.",
+  telegram_unavailable: "Telegram сейчас недоступен. Попробуйте ещё раз.",
+  not_linked: "Сначала включите сводку.",
+};
+const digestMessage = (error) => digestMessages[error.message] || "Не удалось связаться с сервером. Попробуйте ещё раз.";
+
+async function digestRequest(action, input = {}) {
+  const store = state.store, uid = state.user?.id;
+  if (store.mode !== "supabase" || !uid) throw new Error("not_configured");
+  const { data, error } = await store.sb.auth.getSession();
+  if (error || data.session?.user.id !== uid || state.user?.id !== uid) throw new Error("login_required");
+  const response = await fetch(store.url.replace(/\/$/, "") + "/functions/v1/telegram-digest", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + data.session.access_token, apikey: store.key },
+    body: JSON.stringify({ action, ...input }),
+    signal: AbortSignal.timeout(20000),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) throw new Error(result?.error || (response.status === 404 ? "not_configured" : "temporary_error"));
+  return result;
+}
+
+function renderDigestProfile(info, message = "") {
+  if (info) digestInfo = info;
+  const enabled = info?.state === "enabled";
+  $("#digest-profile-status").textContent = message || (!info ? "" : enabled
+    ? "Включена · приходит раз в день в 9:00 по Москве"
+    : inTelegram ? "Выключена" : "Выключена. Включить можно, открыв CRM из бота в Telegram.");
+  $("#digest-enable").hidden = !info || enabled || !inTelegram;
+  $("#digest-preview").hidden = $("#digest-disable").hidden = !enabled;
+  for (const id of ["#digest-enable", "#digest-preview", "#digest-disable"]) $(id).disabled = false;
+}
+
+async function loadDigestProfile() {
+  const epoch = ++digestEpoch, current = calendarContext();
+  $("#digest-profile").hidden = state.store.mode !== "supabase";
+  if ($("#digest-profile").hidden) return;
+  digestInfo = null;
+  renderDigestProfile(null, "Проверяем…");
+  try {
+    const info = await digestRequest("status");
+    if (current() && epoch === digestEpoch) renderDigestProfile(info);
+  } catch (error) {
+    if (current() && epoch === digestEpoch) renderDigestProfile(null, digestMessage(error));
+  }
+}
+
+function digestAction(id, action, input, done) {
+  $(id).addEventListener("click", async () => {
+    const epoch = ++digestEpoch, current = calendarContext();
+    $(id).disabled = true;
+    try {
+      const info = await digestRequest(action, typeof input === "function" ? input() : input);
+      if (!current() || epoch !== digestEpoch) return;
+      renderDigestProfile(info);
+      toast(done);
+      haptic("success");
+    } catch (error) {
+      if (!current() || epoch !== digestEpoch) return;
+      // Состояние на сервере могло измениться (например, связь сохранена, а подтверждение не ушло) — перечитываем его.
+      const info = await digestRequest("status").catch(() => digestInfo);
+      if (current() && epoch === digestEpoch) renderDigestProfile(info, digestMessage(error));
+    }
+  });
+}
+digestAction("#digest-enable", "link", () => ({ initData: tg?.initData || "" }), "Сводка включена — проверьте чат с ботом");
+digestAction("#digest-preview", "preview", {}, "Сводка отправлена в чат с ботом");
+digestAction("#digest-disable", "disable", {}, "Сводка выключена");
+
 async function resumeCalendarFlow() {
   const url = new URL(location.href), returned = url.searchParams.get("calendar_return");
   if (!returned && !url.searchParams.has("calendar_profile")) return;
@@ -2704,6 +2788,7 @@ function openMenu() {
   $("#tax-regime").value = taxRegime();
   openDialog($("#menu-dialog"));
   loadCalendarProfile();
+  loadDigestProfile();
 }
 $("#tax-regime").addEventListener("change", (e) => { safeStorage("set", taxKey(), e.target.value); haptic("select"); if (state.view === "metrics") renderMetrics(); });
 $("#client-search").addEventListener("input", (e) => { state.search = e.target.value; renderClientList(); });

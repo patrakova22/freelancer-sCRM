@@ -3,3 +3,7 @@ project_id = "freelancer-scrm"
 [functions.google-calendar]
 verify_jwt = false
 entrypoint = "./functions/google-calendar/index.mjs"
+
+[functions.telegram-digest]
+verify_jwt = false
+entrypoint = "./functions/telegram-digest/index.mjs"
